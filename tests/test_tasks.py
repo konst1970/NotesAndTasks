@@ -650,11 +650,11 @@ def test_linked_note_and_task_changes_survive_reopen(api, service, database, clo
         reopened_notes.close()
 
 
-def test_task_links_preserve_existing_note_deletion_rule(service, database, f1, f2):
+def test_task_links_preserve_existing_note_deletion_rule(service, database, clock, f1, f2):
     """TC-N04 / DR-08 regression now that task creation introduces real note links."""
     before = snapshot(database)
     note_api = importlib.import_module("notesandtasks.notes")
-    notes = note_api.NotesService(database)
+    notes = note_api.NotesService(database, clock=clock)
     try:
         notes.delete_note(f1[0])
     finally:
@@ -662,7 +662,8 @@ def test_task_links_preserve_existing_note_deletion_rule(service, database, f1, 
     after = snapshot(database)
     assert after["notes"] == before["notes"][1:]
     assert after["tasks"] == [
-        (row[0], None, *row[2:]) if i < 3 else row for i, row in enumerate(before["tasks"])
+        (row[0], None, *row[2:8], clock.instant.isoformat(), row[9]) if i < 3 else row
+        for i, row in enumerate(before["tasks"])
     ]
     with sqlite3.connect(database) as connection:
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []

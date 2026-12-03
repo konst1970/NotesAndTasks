@@ -48,8 +48,13 @@ class SQLiteService:
 
     def __init__(
         self, database: str | Path, *, clock: Callable[[], datetime] = utc_now,
+        audit_clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._clock = clock
+        self._audit_clock = audit_clock
+        self._audit_active = False
+        self._audit_entity_ids: set[UUID] = set()
+        self._audit_event_ids: set[UUID] = set()
         self._connection = sqlite3.connect(database)
         self._connection.row_factory = sqlite3.Row
         self._connection.execute("PRAGMA foreign_keys = ON")
@@ -60,6 +65,26 @@ class SQLiteService:
                 "tags TEXT NOT NULL, created_at TEXT NOT NULL, "
                 "updated_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0 "
                 "CHECK (archived IN (0, 1)))"
+            )
+            self._connection.execute(
+                "CREATE TABLE IF NOT EXISTS events ("
+                "id TEXT PRIMARY KEY, kind TEXT NOT NULL, note_id TEXT NOT NULL, "
+                "created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'PENDING', "
+                "UNIQUE (kind, note_id))"
+            )
+            self._connection.execute(
+                "CREATE TABLE IF NOT EXISTS tasks ("
+                "id TEXT PRIMARY KEY, note_id TEXT REFERENCES notes(id) ON DELETE SET NULL, "
+                "title TEXT NOT NULL, description TEXT NOT NULL, priority TEXT NOT NULL, "
+                "status TEXT NOT NULL, due_date TEXT, created_at TEXT NOT NULL, "
+                "updated_at TEXT NOT NULL, completed_at TEXT)"
+            )
+            self._connection.execute(
+                "CREATE TABLE IF NOT EXISTS audit_records ("
+                "id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, configuration TEXT NOT NULL, "
+                "operation TEXT NOT NULL, outcome TEXT NOT NULL, correlation_id TEXT NOT NULL, "
+                "entity_ids TEXT NOT NULL, event_ids TEXT NOT NULL, error_type TEXT, "
+                "policy_decision TEXT, processing_status TEXT)"
             )
 
     def close(self) -> None:
