@@ -1,13 +1,14 @@
 """Shared note operations backed by local SQLite storage."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import datetime
 import json
-from pathlib import Path
 import sqlite3
 from uuid import UUID, uuid4
+
+from .common import SQLiteService, Unset as _Unset, ValidationError
+from .common import contains_literal, identifier, text, title as _title
 
 
 @dataclass(frozen=True)
@@ -15,10 +16,6 @@ class CreateNote:
     title: str | None = None
     content: str = ""
     tags: Sequence[str] = ()
-
-
-class _Unset(Enum):
-    VALUE = "unset"
 
 
 @dataclass(frozen=True)
@@ -46,10 +43,6 @@ class DeletedNote:
     id: UUID
 
 
-class ValidationError(ValueError):
-    """An invalid command was rejected before mutating domain state."""
-
-
 class NotFoundError(LookupError):
     """An addressed note does not exist; domain data remains unchanged."""
 
@@ -58,16 +51,8 @@ class NotFoundError(LookupError):
         super().__init__(f"note not found: {note_id}")
 
 
-def _title(value: str | None) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ValidationError("title must be a non-blank string")
-    return value.strip()
-
-
 def _content(value: str) -> str:
-    if not isinstance(value, str):
-        raise ValidationError("content must be a string")
-    return value
+    return text(value, "content")
 
 
 def _tags(values: Sequence[str]) -> tuple[str, ...]:
@@ -81,32 +66,13 @@ def _tags(values: Sequence[str]) -> tuple[str, ...]:
     return tuple(sorted(normalized))
 
 
-class NotesService:
+class NotesService(SQLiteService):
     """Common service boundary; adapters must use these operations.
 
     The caller supplies a local database path and closes the service when done.
-    Tags are stored as a sorted tuple of trimmed, casefolded unique strings.
+    Tags are returned as a sorted tuple of trimmed, casefolded unique strings.
     Reads return detached immutable records; all writes use SQLite transactions.
     """
-
-    def __init__(
-        self, database: str | Path, *,
-        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-    ) -> None:
-        self._clock = clock
-        self._connection = sqlite3.connect(database)
-        self._connection.row_factory = sqlite3.Row
-        with self._connection:
-            self._connection.execute(
-                "CREATE TABLE IF NOT EXISTS notes ("
-                "id TEXT PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL, "
-                "tags TEXT NOT NULL, created_at TEXT NOT NULL, "
-                "updated_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0 "
-                "CHECK (archived IN (0, 1)))"
-            )
-
-    def close(self) -> None:
-        self._connection.close()
 
     def create_note(self, command: CreateNote) -> Note:
         if not isinstance(command, CreateNote):
@@ -127,8 +93,7 @@ class NotesService:
         return note
 
     def get_note(self, note_id: UUID) -> Note:
-        if not isinstance(note_id, UUID):
-            raise ValidationError("note_id must be a UUID")
+        identifier(note_id, "note_id")
         row = self._connection.execute(
             "SELECT * FROM notes WHERE id = ?", (str(note_id),),
         ).fetchone()
@@ -179,7 +144,7 @@ class NotesService:
         normalized_tag = None if tag is None else _tags((tag,))[0]
         return [
             note for note in self.list_notes(include_archived=include_archived)
-            if (needle in note.title.casefold() or needle in note.content.casefold())
+            if contains_literal(needle, note.title, note.content)
             and (normalized_tag is None or normalized_tag in note.tags)
         ]
 
@@ -218,9 +183,3 @@ class NotesService:
             datetime.fromisoformat(row["created_at"]),
             datetime.fromisoformat(row["updated_at"]), bool(row["archived"]),
         )
-
-    def _now(self) -> datetime:
-        now = self._clock()
-        if not isinstance(now, datetime) or now.utcoffset() is None:
-            raise ValidationError("clock must return a timezone-aware datetime")
-        return now.astimezone(timezone.utc)
