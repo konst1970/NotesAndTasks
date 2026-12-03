@@ -9,6 +9,9 @@ description = "A local-first notebook and task manager research platform."
 requires-python = ">=3.11"
 dependencies = []
 
+[project.scripts]
+notesandtasks = "notesandtasks.cli:main"
+
 [project.optional-dependencies]
 test = ["pytest>=8,<10"]
 
