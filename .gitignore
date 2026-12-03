@@ -1,0 +1,22 @@
+# Local evidence and development environments
+/logs/
+/.venv/
+
+# Python build and test artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+/.pytest_cache/
+/.ruff_cache/
+/.coverage
+/htmlcov/
+/build/
+/dist/
+
+# Local application databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*

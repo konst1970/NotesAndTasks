@@ -1,0 +1,1 @@
+"""Shared NotesAndTasks application package."""
