@@ -9,4 +9,3 @@ OUTCOME_SCHEMA = {"type": "object", "oneOf": [
         "type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}},
         "required": ["code", "message"], "additionalProperties": False}},
      "required": ["ok", "error"], "additionalProperties": False}]}
-
