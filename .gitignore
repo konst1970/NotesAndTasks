@@ -1,5 +1,6 @@
 # Local evidence and development environments
 /logs/
+*.chat.jsonl
 /.venv/
 
 # Python build and test artifacts
