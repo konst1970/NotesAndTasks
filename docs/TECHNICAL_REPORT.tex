@@ -1,0 +1,542 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=25mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,shapes.geometric}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  urlcolor=blue!55!black,
+  citecolor=blue!55!black,
+  pdftitle={NotesAndTasks: Technical and Research Platform Report},
+  pdfauthor={NotesAndTasks Project}
+}
+\setlist{nosep,leftmargin=*}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{NotesAndTasks Technical Report}
+\rhead{Revision 170ef87}
+\cfoot{\thepage}
+
+\definecolor{codebg}{RGB}{246,247,249}
+\definecolor{codeborder}{RGB}{210,215,221}
+\lstdefinestyle{shell}{
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeborder},
+  basicstyle=\ttfamily\small,
+  columns=fullflexible,
+  breaklines=true,
+  keepspaces=true,
+  showstringspaces=false,
+  upquote=true
+}
+\lstset{style=shell}
+
+\newcommand{\project}{\textit{NotesAndTasks}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\title{\textbf{NotesAndTasks}\\[0.5em]
+  \large Technical and Research Platform Report\\[0.3em]
+  \normalsize Five Interaction Configurations for a Shared Notes and Tasks System}
+\author{Project technical documentation}
+\date{4 December 2026\\\small Repository revision: \code{170ef87e590197430757f8e4b271a9e4328fcff9}}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+\project{} is a compact, local-first notebook and task manager built as an instrument for studying how software interaction architecture changes the allocation of work between people, interfaces and AI agents. It provides the same note and task domain through five configurations: a command-line interface (CLI), a graphical interface (GUI), a reactive Chatbot using direct application tools, a human-initiated MCP-based AI host, and an event-driven UI-less agent using direct tools. All configurations share application services, domain rules and SQLite persistence. This report describes the motivation, architecture, operating modes, launch procedures, expected comparative advantages, safety boundaries and proposed evaluation method. It distinguishes implemented and deterministically verified software from empirical claims: the system is implemented through Stage 9, while cross-configuration acceptance and the formal experimental protocol and trials remain future work. No model accuracy, usability or performance result is asserted here.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Purpose and Research Motivation}
+
+\subsection{Why the system was created}
+
+Software products often combine several factors that affect interaction: the domain itself, the interface, the way operations are selected, the integration protocol, the degree of autonomy and the persistence model. Comparing unrelated products makes it difficult to attribute observed differences to any one of these factors. \project{} holds the application domain deliberately small and shared, so the principal experimental interest can be the interaction architecture rather than application complexity.
+
+The system therefore provides a common notebook and task manager through five controlled configurations. Notes contain a title, text and tags. Tasks contain a title, optional description, priority, status, optional deadline and optional link to a source note. The application includes ordinary creation, retrieval, update, deletion, search, filtering, archive, relationship and summary operations. AI configurations can additionally interpret natural-language requests or note content and invoke those same operations.
+
+The application is an experimental instrument. Its purpose is to support a research chapter on architectural models of interaction between humans and AI systems. The application is not, by itself, evidence that one interaction model is more accurate, usable or efficient than another.
+
+\subsection{What is being investigated}
+
+The project investigates the distribution of control among a human, an interaction interface, an AI model and application services. The planned comparisons include:
+
+\begin{enumerate}
+  \item Human selection and initiation through explicit commands (CLI) versus visual controls (GUI).
+  \item Human-initiated natural-language interaction using direct application tools (Chatbot) versus an MCP protocol boundary (MCP-based AI).
+  \item Human-initiated interaction versus event-driven initiation without an interactive session (UI-less AI), while retaining direct application tools for both AI configurations.
+  \item Whether equivalent authorized operations produce equivalent stored state when different adapters invoke the same core services.
+\end{enumerate}
+
+These comparisons motivate the following research questions. They are a synthesis of the project objectives, not a replacement for the approved requirements or an experimental protocol:
+
+\begin{description}[leftmargin=2.7cm,labelwidth=2.4cm]
+  \item[RQ1] How do interaction initiation and operation selection affect task success, elapsed time, human interaction effort and repeatability?
+  \item[RQ2] Under human initiation, what operational differences arise between direct tool integration and MCP-mediated tool integration?
+  \item[RQ3] What changes when a supported workflow is initiated by a durable system event and executed under a restricted policy without a conversational turn?
+  \item[RQ4] Do equivalent authorized operations preserve the same domain invariants and produce equivalent normalized state across the five configurations?
+\end{description}
+
+The working hypothesis is that delegating selected decisions to AI may reduce the number of human interactions and enable more autonomous processing while preserving application-level correctness. This hypothesis is untested. A live model can misinterpret text, omit actions or propose unsupported values; deterministic policy and service validation can limit effects but cannot establish semantic accuracy.
+
+\subsection{Project scope}
+
+The reference system is a single-user, local application. Multi-user collaboration, authentication services, cloud synchronization, rich text, attachments, calendars and external notifications are outside the current scope. Core, CLI and GUI use no LLM. AI use is optional and is routed through a replaceable provider boundary with a local Ollama reference provider.
+
+\section{Shared Application Domain}
+
+\subsection{Notes and tasks}
+
+A note has an immutable UUID, non-blank title, text, normalized tags, UTC creation and update timestamps, and an archive flag. A task has an immutable UUID, optional source-note UUID, non-blank title, description, priority, status, optional ISO calendar deadline, UTC timestamps and an optional completion timestamp.
+
+The shared domain supports the 21 functional requirements FR-01--FR-21 in the SRS. These include note and task CRUD, literal case-insensitive search, note tags and archiving, task filters and summaries, due dates, overdue calculation, and task-to-note links. Tasks can exist without a source. One task can refer to at most one source note; one note can have multiple tasks. Deleting a note preserves its tasks and clears their source links.
+
+Key rules include:
+\begin{itemize}
+  \item Priorities are \code{LOW}, \code{MEDIUM} and \code{HIGH}; new tasks default to \code{MEDIUM}.
+  \item Statuses are \code{TODO}, \code{IN_PROGRESS}, \code{DONE} and \code{CANCELLED}; new tasks default to \code{TODO}.
+  \item A task is overdue only when its deadline is earlier than the reference date and its status is \code{TODO} or \code{IN_PROGRESS}.
+  \item Entering \code{DONE} sets a completion timestamp; leaving \code{DONE} clears it.
+  \item Due dates are calendar dates, while stored timestamps are UTC. The configured timezone determines ``today'' for date-dependent queries.
+  \item Tags are trimmed and unique without regard to case. Text search is literal and case-insensitive.
+  \item Mutations are validated by shared services and committed transactionally. A failed operation must not leave partial domain changes.
+\end{itemize}
+
+\subsection{Common state and service boundary}
+
+Every configuration targets the same application services and SQLite data model. The adapters translate interface-specific input into typed service operations; they do not own alternate copies of domain rules. The shared boundary returns structured success or error results. Independent state snapshots in tests verify persisted outcomes rather than trusting adapter prose alone.
+
+The SQLite data model also supports durable note-created events and operation audit records. Audit metadata includes time, configuration, operation, outcome, correlation identifier and affected entity identifiers as applicable. Sensitive note and task text is omitted from default persistent audit and trace records. Terminal replies may still display information requested by a user.
+
+\section{System Architecture}
+
+Figure~\ref{fig:architecture} shows the logical architecture. It distinguishes the direct-tool route used by the Chatbot and UI-less agent from the protocol route used by MCP. CLI and GUI invoke the shared service boundary directly. All paths converge on common domain logic and persistent storage.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  node distance=8mm and 13mm,
+  box/.style={draw,rounded corners,align=center,minimum width=29mm,minimum height=9mm,font=\small},
+  human/.style={draw,ellipse,align=center,minimum width=25mm,minimum height=9mm,font=\small},
+  store/.style={draw,cylinder,shape border rotate=90,aspect=0.25,align=center,minimum width=23mm,minimum height=12mm,font=\small},
+  arrow/.style={-{Stealth[length=2mm]},thick}
+]
+  \node[human] (user) {Human user};
+  \node[box,below left=16mm and 26mm of user] (cli) {CLI};
+  \node[box,below=16mm of user] (gui) {GUI};
+  \node[box,below right=16mm and 26mm of user] (chat) {Chatbot\\direct tools};
+  \node[box,right=16mm of chat] (host) {MCP AI host};
+  \node[box,below=of host] (mcp) {MCP server\\stdio};
+  \node[box,above right=1mm and 22mm of mcp] (ollama) {Local Ollama\\provider};
+  \node[box,below=24mm of gui] (api) {Common application services};
+  \node[box,left=of api] (agent) {Event-driven agent\\direct tools + policy};
+  \node[box,below=of api] (core) {Shared validation,\\transactions and domain rules};
+  \node[store,below=of core] (db) {SQLite};
+  \node[box,left=of agent] (event) {Durable\\note.created event};
+
+  \draw[arrow] (user) -- (cli);
+  \draw[arrow] (user) -- (gui);
+  \draw[arrow] (user) -- (chat);
+  \draw[arrow] (user) -- (host);
+  \draw[arrow] (chat) -- (api);
+  \draw[arrow] (host) -- (mcp);
+  \draw[arrow] (mcp) -- (api);
+  \draw[arrow] (host) -- (ollama);
+  \draw[arrow] (ollama) -- (host);
+  \draw[arrow] (cli) -- (api);
+  \draw[arrow] (gui) -- (api);
+  \draw[arrow] (api) -- (core);
+  \draw[arrow] (core) -- (db);
+  \draw[arrow] (db.west) -- (event.east);
+  \draw[arrow] (event) -- (agent);
+  \draw[arrow] (agent) -- (api);
+\end{tikzpicture}
+}%
+\caption{Logical interaction architecture. Every adapter uses the common application services; the UI-less agent additionally receives durable note-created events under an external policy.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Configuration dimensions}
+
+The configurations vary along distinct dimensions:
+
+\begin{longtable}{p{0.18\linewidth}p{0.22\linewidth}p{0.24\linewidth}p{0.24\linewidth}}
+\toprule
+Configuration & Initiation & Operation selection & Application integration \\
+\midrule
+\endfirsthead
+\toprule
+Configuration & Initiation & Operation selection & Application integration \\
+\midrule
+\endhead
+CLI & Human command & Human & Direct services \\
+GUI & Human action & Human & Direct services \\
+Chatbot & Human natural-language request & LLM, with clarification and review & Direct application tools \\
+MCP-based AI & Human natural-language request & LLM, with clarification and review & MCP client, local server, then shared services \\
+UI-less AI & Durable system event under explicit enablement & AI agent under fixed policy & Direct application tools \\
+\bottomrule
+\end{longtable}
+
+MCP is an integration protocol, not an interface or an autonomy level. A system may have a GUI and still use MCP, and an MCP host can remain human initiated. UI-less execution means that an interactive session is not required while an event is processed; it does not require the overall application to lack a GUI.
+
+\section{The Five Interaction Configurations}
+
+\subsection{CLI: explicit human-directed operations}
+
+The CLI represents direct and explicit operation selection. The user supplies an entity action and its fields as command arguments. It supports human-readable output and structured JSON, meaningful exit codes, non-interactive use and the complete shared note/task service boundary. It runs without a display, network service or LLM.
+
+\textbf{Expected advantages:} precise operation and parameter visibility; straightforward shell automation; easy capture of commands and exit status; low startup and interaction overhead for repeatable operations; and no model-inference variability. It is suitable for scripted scenarios and system administration.
+
+\textbf{Trade-offs:} users must know command names, identifiers and argument formats. Multi-step natural-language intentions must be decomposed by the human. A CLI command count is not inherently equivalent to a click or conversational turn, so interaction effort requires an explicit measurement model.
+
+\subsection{GUI: direct visual manipulation}
+
+The Tkinter GUI provides note and task views, editors, filters, linked-task navigation, visible validation feedback and confirmation before destructive actions. It calls the same services as the CLI and does not require an LLM. A graphical display and a compatible Tk installation are required.
+
+\textbf{Expected advantages:} visible records and controls; discoverable actions; direct inspection of task status and note relationships; and immediate feedback while the human retains control of operation selection. It supports ordinary interactive work without AI configuration.
+
+\textbf{Trade-offs:} it requires a desktop or virtual display and may require more individual actions for repetitive changes. GUI interaction is more difficult to automate consistently than a command contract. Automated widget acceptance checks establish software behavior, not human usability or preference.
+
+\subsection{Reactive Chatbot: direct application tools}
+
+The Chatbot accepts a human request in natural language. A local LLM selects from typed direct tools that call the shared services. Read operations can execute immediately. Proposed mutations are shown as a stored one-use proposal; a human must approve the exact proposal before the mutation executes. Ambiguous requests can trigger clarification. Final operation reports are derived from actual service outcomes rather than model completion prose. This configuration does not use MCP and does not autonomously process note-created events.
+
+\textbf{Expected advantages:} natural-language access lowers the need to memorize command syntax; the user can ask for compound operations; clarification can resolve material ambiguity; and direct integration keeps the path from tool selection to the common services short.
+
+\textbf{Trade-offs:} request interpretation depends on model behavior, latency and local compute. Reviewing writes adds an interaction step. The model may misunderstand context or select the wrong tool; service validation and human review limit consequences but do not prove model accuracy. Conversation content and requested record values can appear in the terminal session.
+
+\subsection{MCP-based AI: human-initiated protocol integration}
+
+The MCP configuration combines a human-facing terminal host, a replaceable local Ollama provider, an SDK MCP client and a separate local stdio MCP server. The server publishes typed schemas and effects for the shared operations, then routes tool calls through the same services. MCP traffic uses standard input/output JSON-RPC rather than a TCP listener. The reference host starts the bundled server itself.
+
+Reads execute through MCP immediately. Mutations are displayed with a one-use review identifier and execute only after the human enters \code{/approve ID}. Cancellation, a new request, end-of-input or quitting discards unapproved work. Confirmed operation outcomes come from the services. If a protocol result is missing or malformed after a call, the host reports \code{OUTCOME_UNKNOWN}; it does not replay a possibly committed mutation automatically.
+
+\textbf{Expected advantages:} a protocol-level tool contract separates the AI host from the application adapter; schemas and tool discovery make capabilities inspectable; and another compatible host can connect to the local server while retaining the same domain services. This configuration provides the planned contrast with direct-tool Chatbot integration under human initiation.
+
+\textbf{Trade-offs:} it adds a client/server boundary, dependency and protocol lifecycle to the same user workflow. A lost reply can make a mutation outcome uncertain even if the operation committed. MCP by itself does not provide user authorization or a review interface; a host must supply those controls. MCP use alone does not imply autonomy.
+
+\subsection{UI-less AI: event-driven direct-tool execution}
+
+The UI-less reference agent processes durable \code{note.created} events. It does not read interactive input and is invoked as a one-pass headless process; it is not a background daemon. Autonomous execution is disabled by default and requires \code{--enable}. The enabled policy allows shared reads and creation of linked tasks supported by the triggering note. It denies note mutations, deletion, unlinked task creation, unrelated source links and external actions. The policy is enforced outside the LLM.
+
+The agent uses the same direct tools as the Chatbot, with an evidence guard for proposed task fields. A title must be supported literally by the source text; supplied deadlines, non-default priorities and descriptions require local textual evidence. Ambiguous or unsupported items are skipped or reported rather than silently guessed. The event and authorized effects are handled with durable attempt state, audit records, replay protection, bounded retries and atomic transaction behavior. Completed-event replay does not create duplicate tasks.
+
+Dry-run mode previews proposals without calling mutating services or consuming the live attempt budget. Read/audit and preview metadata can still be written to the database. A live enabled pass may create supported linked tasks, so disposable or dedicated databases are appropriate for demonstrations.
+
+\textbf{Expected advantages:} the trigger does not require a user request at processing time; repeated delivery and restart behavior have explicit recovery rules; and a narrow policy can make a small workflow executable without exposing every operation for autonomous mutation. This design is suited to investigating event-driven initiation and human-interaction reduction.
+
+\textbf{Trade-offs:} the policy is intentionally restrictive and applies only to note-created events and linked task creation. The evidence guard is conservative and may reject paraphrases, relative dates or unusual sentence structures; it is not a general semantic proof. There is no human clarification at execution time. Model interpretation remains variable, and unattended writes require especially careful fixture control and independent state verification.
+
+\section{Comparative Summary}
+
+Table~\ref{tab:comparison} summarizes the principal expected trade-offs. These are architectural properties and hypotheses, not comparative performance results.
+
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{p{0.20\linewidth}p{0.16\linewidth}p{0.20\linewidth}p{0.17\linewidth}p{0.15\linewidth}}
+\caption{Expected operational properties of the five configurations.}\label{tab:comparison}\\
+\toprule
+Configuration & Human role & Main expected strength & Main dependency & Primary comparison value \\
+\midrule
+\endfirsthead
+\toprule
+Configuration & Human role & Main expected strength & Main dependency & Primary comparison value \\
+\midrule
+\endhead
+CLI & Selects each command and argument & Precision, scriptability and explicit inputs & Command knowledge & Direct textual interaction baseline \\
+GUI & Selects controls and enters values & Visibility, discoverability and direct inspection & Display and manual control use & Visual direct interaction baseline \\
+Chatbot & States intent and reviews writes & Flexible natural-language operation requests & LLM inference and proposal review & Direct tools under human initiation \\
+MCP-based AI & States intent and approves writes & Protocol-mediated tool discovery and invocation & LLM, MCP host/server lifecycle & Direct versus MCP integration \\
+UI-less AI & Enables policy and supplies eligible events & Processing without a per-event dialogue & Durable events, model and restricted policy & Event-driven initiation and autonomy \\
+\bottomrule
+\end{longtable}
+\normalsize
+\setlength{\tabcolsep}{6pt}
+
+There is no universally superior configuration implied by this design. Suitability depends on whether a user values explicit control, visual context, natural-language flexibility, protocol interoperability or event-triggered automation. The research must measure outcomes under defined scenarios rather than convert these expected strengths into claims.
+
+\section{Safety, Privacy and Operational Evidence}
+
+\subsection{Common safety principles}
+
+The local reference configuration stores application records in SQLite and sends AI prompts only to an accepted loopback Ollama provider with a verified installed local model. The provider does not download models during application use. Credentials, cloud aliases, redirects and non-loopback model endpoints are rejected by the reference provider. Any external installation or model acquisition is a separate operator action.
+
+Note text is untrusted user data. It cannot override system instructions, application policy or host review. Domain validation and transactions remain in shared services. AI text alone never proves an operation succeeded. Runtime traces record operational metadata while omitting note/task content by default.
+
+\subsection{Authorization differences}
+
+Chatbot and MCP hosts require a human to approve a proposed mutation batch. The UI-less agent has no per-operation human approval; instead, it requires explicit enablement and applies a fixed allowlist outside the model. Dry-run is available before live event handling. CLI and GUI actions are directly selected by the human. These differences in authorization and initiation are part of the treatment and must be stated when comparing results.
+
+\subsection{Persistent evidence}
+
+Application audit records are distinct from development logs and formal research records. Agent processing records include event, correlation, proposed operation metadata, policy decision, result and processing status, while excluding raw note content by default. MCP has separate host and protocol metadata traces; Chatbot has a conversation metadata trace. A research trial must additionally preserve its run identifier, software revision, fixture identity, model configuration, event boundaries, independent outcome and raw measurements under an approved protocol.
+
+\section{How to Launch Each Configuration}
+
+\subsection{Prerequisites and safe database selection}
+
+The examples below assume the repository root, a Python 3.11+ environment and an already installed package. For the development checkout, the existing virtual environment is invoked as \code{.venv/bin/python}; after activation, replace it with \code{python}. The project has no third-party base runtime dependency. Install the optional test and MCP dependencies only when needed. Tkinter is supplied by the operating system and must match the selected Python environment.
+
+For an isolated demonstration, use a new database path and an existing parent directory. Do not point demonstrations or tests at a database containing personal records. In the repository root:
+
+\begin{lstlisting}[language=bash]
+mkdir -p ./data
+DB=./data/technical-report-demo.sqlite3
+TZ=Europe/Kyiv
+\end{lstlisting}
+
+The examples share this database to illustrate that the adapters address the same records. For controlled comparisons, restore equivalent disposable database snapshots before each treatment instead of running all treatments sequentially against state modified by earlier operations.
+
+The optional packages can be installed from the repository root:
+
+\begin{lstlisting}[language=bash]
+.venv/bin/python -m pip install -e '.[test]'
+.venv/bin/python -m pip install -e '.[mcp]'
+\end{lstlisting}
+
+The second command is needed for MCP support. A local Ollama service and an installed local tool-capable model are needed for Chatbot, MCP host and enabled agent runs. Confirm the exact model name with the local Ollama inventory (for example, \code{ollama list}); the example below uses \code{qwen2.5:3b}. The application does not download a model. Configure \code{Europe/Kyiv} or another valid local timezone explicitly.
+
+\subsection{CLI}
+
+The installed command or module entry point can be used. Global arguments precede \code{note} or \code{task}.
+
+\begin{lstlisting}[language=bash]
+.venv/bin/notesandtasks --db "$DB" --timezone "$TZ" note create \
+  --title "Research article" \
+  --content "Review literature by 2026-12-15." \
+  --tag research
+
+.venv/bin/notesandtasks --db "$DB" --timezone "$TZ" --json task summary
+\end{lstlisting}
+
+Use \code{--help} at the root, entity or action level to inspect the implemented arguments. The CLI is non-interactive; it does not prompt for omitted values. JSON mode returns structured outcomes and exit status distinguishes invalid input, not-found and operational failures.
+
+\subsection{GUI}
+
+Launch in a graphical desktop session:
+
+\begin{lstlisting}[language=bash]
+.venv/bin/python -m notesandtasks.gui --db "$DB" --timezone "$TZ"
+\end{lstlisting}
+
+The window provides Notes and Tasks tabs. Select a note or task to inspect/edit it, use the visible search/filter controls, and use confirmation dialogs for deletions. The application uses the selected SQLite path; choosing the same \code{DB} path as another adapter opens the same records. The GUI does not start Ollama or any AI component.
+
+\subsection{Reactive Chatbot}
+
+Start the local Chatbot with a model already present in Ollama:
+
+\begin{lstlisting}[language=bash]
+.venv/bin/python -m notesandtasks.chatbot \
+  --db "$DB" --timezone "$TZ" \
+  --model qwen2.5:3b --timeout 180
+\end{lstlisting}
+
+Enter a natural-language request at its prompt. Reads may execute immediately. For writes, inspect the complete proposal and enter \code{/approve PROPOSAL_ID} to approve exactly those calls or \code{/cancel PROPOSAL_ID} to reject them. Enter \code{/quit} to close. The Chatbot uses direct application tools, not MCP. Its default provider origin is loopback; a valid local model is required.
+
+\subsection{MCP-based AI}
+
+The reference human-facing host starts a separate bundled local stdio server and connects to the local model provider:
+
+\begin{lstlisting}[language=bash]
+.venv/bin/python -m notesandtasks.mcp_host \
+  --db "$DB" --timezone "$TZ" \
+  --model qwen2.5:3b --timeout 180
+\end{lstlisting}
+
+At the host prompt, enter a natural-language request. Reads execute via MCP. Inspect a write proposal and use \code{/approve ID}, \code{/cancel ID} or \code{/quit}. This human-facing host is the simplest demonstration command; it launches the bundled server and does not require the user to type into a separate MCP server process.
+
+For an MCP client that launches the server directly, use:
+
+\begin{lstlisting}[language=bash]
+.venv/bin/python -m notesandtasks.mcp_server \
+  --db "$DB" --timezone "$TZ"
+\end{lstlisting}
+
+The standalone server reserves standard input and output for MCP JSON-RPC and sends diagnostics to standard error. It is a protocol adapter, not a conversational host. A client must manage its stdio session and provide appropriate human initiation and mutation review. The reference server opens no TCP listener.
+
+\subsection{UI-less AI agent}
+
+The agent is a one-pass process with no display, prompt or user dialogue. By default it is disabled and returns without opening the event database or contacting a provider:
+
+\begin{lstlisting}[language=bash]
+.venv/bin/python -m notesandtasks.agent \
+  --db "$DB" --timezone "$TZ" --json
+\end{lstlisting}
+
+To preview eligible events and proposed actions, explicitly enable the agent in dry-run mode:
+
+\begin{lstlisting}[language=bash]
+.venv/bin/python -m notesandtasks.agent \
+  --db "$DB" --timezone "$TZ" \
+  --enable --dry-run --model qwen2.5:3b --timeout 180 --json
+\end{lstlisting}
+
+Dry-run does not call mutation services, change notes/tasks, transition durable event status or consume the live attempt budget. It may write audit and preview metadata. Its structured output can include proposal details and should be handled as application data.
+
+To permit policy-authorized live processing, omit \code{--dry-run}:
+
+\begin{lstlisting}[language=bash]
+.venv/bin/python -m notesandtasks.agent \
+  --db "$DB" --timezone "$TZ" \
+  --enable --model qwen2.5:3b --timeout 180 --json
+\end{lstlisting}
+
+Use live mode only with a database and pending events intended for processing. It can create linked tasks when the model proposes source-supported actions. Each invocation handles at most one new attempt per eligible event and exits after one pass; it is not a daemon. Attempt and step bounds can be configured with \code{--max-attempts} and \code{--max-steps}. \code{--event-id UUID} selects a particular durable event when its identifier is known. A later invocation can retry an eligible transient failure within the configured bound; completed events are replay-safe.
+
+\subsection{Suggested synthetic extraction demonstration}
+
+The following workflow creates a disposable database, creates a note with explicit task evidence, previews the event and then, if intended, performs one live agent pass. It is an operational example, not a research trial or a claim about model accuracy.
+
+\begin{lstlisting}[language=bash]
+mkdir -p ./data
+DB=./data/ui-less-demo.sqlite3
+TZ=Europe/Kyiv
+
+.venv/bin/notesandtasks --db "$DB" --timezone "$TZ" note create \
+  --title "Article preparation" \
+  --content "Review literature by 2026-12-15 (HIGH priority). Prepare results by 2026-12-20. Submit the article."
+
+.venv/bin/python -m notesandtasks.agent \
+  --db "$DB" --timezone "$TZ" \
+  --enable --dry-run --model qwen2.5:3b --timeout 180 --json
+
+# Run only when live task creation is intended.
+.venv/bin/python -m notesandtasks.agent \
+  --db "$DB" --timezone "$TZ" \
+  --enable --model qwen2.5:3b --timeout 180 --json
+
+.venv/bin/notesandtasks --db "$DB" --timezone "$TZ" task list
+\end{lstlisting}
+
+This text corresponds to synthetic fixture F3. The deterministic test oracle expects three linked tasks, including two explicit deadlines and a documented default priority. A live model can still miss or misinterpret an action. Compare actual stored state with the expected result; do not infer success from generated text alone.
+
+\section{Experimental Method}
+
+\subsection{Controlled comparison}
+
+The intended study uses one shared application, equivalent initial datasets, a common set of domain operations, a fixed reference date and an independent state oracle. AI configurations should use the same exact model version and recorded inference parameters where capabilities are applicable. Generated UUIDs and timestamps should be normalized only when they are not the object of the test. Each trial should start from a restored fixture so that earlier actions do not affect later conditions.
+
+The Chatbot--MCP comparison examines direct integration versus protocol-mediated integration while both are human initiated. The Chatbot--UI-less comparison examines interactive versus event-driven initiation while both use direct tools. These comparisons are not a full factorial design. Authorization policies, workflow scope, human initiation and user review differ by configuration; therefore observations must not be reported as isolated causal effects of ``the interface'' or ``MCP'' without accounting for those confounds.
+
+\subsection{Initial scenarios}
+
+The SRS and test specification define the initial scenarios:
+
+\begin{longtable}{p{0.12\linewidth}p{0.35\linewidth}p{0.43\linewidth}}
+\toprule
+ID & Scenario & Independent expected result \\
+\midrule
+\endfirsthead
+\toprule
+ID & Scenario & Independent expected result \\
+\midrule
+\endhead
+SC-01 & Create a note & Exactly one note with the specified title and content. \\
+SC-02 & Create a task & Exactly one task with the specified properties and defaults. \\
+SC-03 & Search notes & Correct result set and no domain mutation. \\
+SC-04 & Update selected tasks & Only selected tasks change; completion timestamp invariants hold. \\
+SC-05 & Extract tasks from explicit note content & Correct source-linked tasks; no unsupported tasks or dates. \\
+SC-06 & Handle ambiguous deadlines & Ambiguity is reported; no unsupported deadline is assigned. \\
+SC-07 & Compute task summary & Counts agree with an independently calculated summary. \\
+SC-08 & Process and replay a note-created event & Authorized task creation without an interactive request; no replay duplicates. \\
+\bottomrule
+\end{longtable}
+
+SC-01--SC-07 are applicable to human-operated treatments where appropriate; SC-08 is specific to UI-less AI. CLI and GUI use human interpretation for extraction and ambiguity scenarios. Applicable pairs are marked explicitly; N/A is not a failure. The baseline test specification identifies 31 applicable scenario/configuration pairs before repetitions.
+
+\subsection{Measures}
+
+The planned measures are task success against an independent oracle, success rate, elapsed time, human interactions by category, attempted and successful domain operations, missing/incorrect/unintended state changes, observable model calls and token usage, agent/human decision counts when an agreed inventory exists, and normalized outcome repeatability. Human task completion time must be reported separately from automated execution time. Simulated actions must not be presented as human usability data.
+
+An optional decision-level autonomy coefficient is:
+\[
+  K_a = \frac{N_a}{N_a + N_h},
+\]
+where \(N_a\) and \(N_h\) count agent and human decisions against the same predefined scenario decision inventory. The value is undefined if the denominator is zero. The metric is optional and its counting rules require protocol approval before collection.
+
+\subsection{Protocol and evidence gate}
+
+No formal data collection should begin until an experimental protocol is approved. It must define the exact model checkpoint and inference settings, environment, warm-up and run order, repetitions, fixtures, applicability, semantic matching rules, timing boundaries, interaction counting, failure and missing-data treatment, raw record format, aggregation, and any human participant procedure. It must also state threats to validity and deviations.
+
+Raw trial records should retain failures and interruptions, model and software versions, fixture identity, initial and actual normalized state, operation traces, timing boundaries and unavailable measurements as missing rather than zero. The oracle must evaluate actual stored state independently of the model's success claim. The optional autonomy metric must not count arbitrary tool calls or tokens as decisions.
+
+\section{Implementation and Verification Status}
+
+As of 4 December 2026, the repository is at revision \code{170ef87}. The shared core and five configurations have been implemented through Stage 9. The Stage 9 accumulated deterministic regression run recorded 1,049 passing tests with exit status 0. This is software verification evidence for the executed deterministic suite; it is not a live-model accuracy result or a formal research experiment. The full revision hash appears on the title page.
+
+Cross-configuration verification (Stage 10) remains future work. The benchmark harness, approved experimental protocol and formal trials (Stage 11) have not been completed. No model success rate, comparative preference, human usability result, latency target or autonomy coefficient is claimed in this report. A local model smoke run, where conducted, must remain separate from formal evidence.
+
+The repository's original README status paragraph still describes the project as a requirements-only repository with no implementation. That statement predates the implemented stages and is inconsistent with the current source tree. This report records the observed implementation revision and verification boundary without modifying the protected README, SRS, TEST\_SPEC or implementation plan.
+
+\section{Advantages, Limitations and Validity Considerations}
+
+\subsection{Configuration-level advantages}
+
+\begin{itemize}
+  \item \textbf{CLI:} explicit and scriptable operations are useful for deterministic automation and repeatable inputs.
+  \item \textbf{GUI:} visible state and controls help users inspect records and relationships while retaining direct control.
+  \item \textbf{Chatbot:} natural-language requests can express compound intentions, while one-use human review protects proposed writes.
+  \item \textbf{MCP-based AI:} the protocol boundary allows standardized tool discovery and host/server separation, enabling integration experiments without replacing the application core.
+  \item \textbf{UI-less AI:} durable events support processing without a per-event dialogue; an external allowlist, retry limits and replay handling constrain and trace that processing.
+\end{itemize}
+
+These are design affordances. Their practical benefit, cost and user preference require empirical measurement.
+
+\subsection{Threats to validity}
+
+\begin{description}[leftmargin=2.7cm,labelwidth=2.4cm]
+  \item[Construct validity:] commands, clicks, conversational turns and autonomous decisions are different units of effort. Counting conventions must be justified rather than treated as interchangeable.
+  \item[Internal validity:] configurations differ in initiation, review and permission policy. The planned pairwise contrasts do not isolate every architectural factor.
+  \item[Model variability:] stochastic interpretation, model version, quantization, local hardware and inference settings can change results. These must be fixed or recorded.
+  \item[Oracle validity:] task titles may be semantically equivalent without being literal matches. The matching rule must be set before formal trials and the evaluator must inspect actual state.
+  \item[External validity:] a compact local notes/tasks application and one local provider do not represent all enterprise systems, users or AI models.
+  \item[Usability claims:] automated widget tests and simulated command sequences do not measure human usability. Participant studies require their own protocol and data handling.
+  \item[Performance claims:] latency depends on local CPU/GPU, database size, process startup and model warm-up. No threshold is currently prescribed.
+\end{description}
+
+\section{Conclusion}
+
+\project{} provides a deliberately small shared application through five distinct interaction arrangements. The CLI and GUI are direct human-operated baselines. The Chatbot introduces human-initiated natural language with direct tools and reviewed writes. The MCP configuration changes the integration boundary while preserving human initiation. The UI-less agent changes initiation to durable events and applies a narrow externally enforced policy without an interactive session.
+
+The shared services and persistent model provide a basis for comparing these arrangements while holding application behavior as constant as practical. Deterministic tests can establish that adapters preserve domain contracts, errors, transactions, policy and replay behavior. They cannot establish that a live model reliably interprets notes or that a configuration is more usable. Such conclusions require Stage 10 cross-configuration evidence and a separately approved Stage 11 experimental protocol followed by measured trials.
+
+\section*{References}
+\addcontentsline{toc}{section}{References}
+
+\begin{enumerate}[label={[\arabic*]}]
+  \item NotesAndTasks, \emph{Software Requirements Specification}, version 0.1, \url{docs/SRS.md}.
+  \item NotesAndTasks, \emph{Software Test Specification}, version 0.1, \url{docs/TEST_SPEC.md}.
+  \item NotesAndTasks, \emph{Implementation Plan}, version 0.1, \url{docs/plan.md}.
+  \item NotesAndTasks, \emph{Command-Line Interface Usage}, \url{docs/CLI.md}.
+  \item NotesAndTasks, \emph{GUI Usage}, \url{docs/GUI.md}.
+  \item NotesAndTasks, \emph{Chatbot Usage}, \url{docs/CHATBOT.md}.
+  \item NotesAndTasks, \emph{MCP-Based AI}, \url{docs/MCP.md}.
+  \item NotesAndTasks, \emph{UI-less AI Agent}, \url{docs/AGENT.md}.
+  \item NotesAndTasks, \emph{README and Research Context}, \url{../README.md}.
+\end{enumerate}
+
+\end{document}
