@@ -43,12 +43,13 @@ class Reply:
 class Trace:
     """Append metadata only; never persist prompts, arguments, questions or result bodies."""
 
-    def __init__(self, path):
+    def __init__(self, path, *, configuration="CHAT"):
         self.path = Path(path)
+        self.configuration = configuration
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def write(self, correlation_id, kind, **metadata):
-        record = dict(timestamp=datetime.now(timezone.utc).isoformat(), configuration="CHAT",
+        record = dict(timestamp=datetime.now(timezone.utc).isoformat(), configuration=self.configuration,
                       correlation_id=str(correlation_id), kind=kind, **metadata)
         with self.path.open("a", encoding="utf-8") as output:
             output.write(json.dumps(record, ensure_ascii=False) + "\n")
@@ -57,11 +58,12 @@ class Trace:
 class Chatbot:
     """Bounded provider calls, one-use approval snapshots, and actual service outcomes."""
 
-    def __init__(self, provider: Provider, tools: DirectTools, *, trace_path, max_steps=8):
+    def __init__(self, provider: Provider, tools, *, trace_path, max_steps=8, configuration="CHAT"):
         if type(max_steps) is not int or max_steps < 1:
             raise ValueError("max_steps must be a positive integer")
         self.provider, self.tools = provider, tools
-        self.trace = Trace(trace_path)
+        self.configuration = configuration
+        self.trace = Trace(trace_path, configuration=configuration)
         self.max_steps = max_steps
         self.messages = [{"role":"system", "content":SYSTEM}]
         self._pending = None
@@ -71,8 +73,11 @@ class Chatbot:
 
     def _reply(self, status, *, question=None, error=None):
         successful = sum(item["outcome"]["ok"] for item in self._results)
-        failed = len(self._results) - successful
+        unknown = sum(item["outcome"].get("error", {}).get("code") == "OUTCOME_UNKNOWN" for item in self._results)
+        failed = len(self._results) - successful - unknown
         message = f"Confirmed service results: {successful} successful, {failed} failed."
+        if unknown:
+            message += f" {unknown} outcome unknown; inspect persistent state before retrying."
         if not self._results:
             message = "No application operation was executed."
         if status == "approval_required":
@@ -149,11 +154,12 @@ class Chatbot:
             name = call["name"]
             self.trace.write(self._correlation, "tool_call", tool=name)
             outcome = self.tools.execute(name, call["arguments"],
-                context=OperationContext(configuration="CHAT", correlation_id=self._correlation))
+                context=OperationContext(configuration=self.configuration, correlation_id=self._correlation))
             self._results.append({"tool":name, "outcome":outcome})
             self._feedback(name, outcome)
             self.trace.write(self._correlation, "tool_result", tool=name,
-                             outcome="SUCCESS" if outcome["ok"] else "FAILURE",
+                             outcome=("SUCCESS" if outcome["ok"] else
+                                      "UNKNOWN" if outcome["error"]["code"] == "OUTCOME_UNKNOWN" else "FAILURE"),
                              error_code=None if outcome["ok"] else outcome["error"]["code"])
             if not outcome["ok"]:
                 return False
@@ -217,6 +223,34 @@ def _print_reply(reply, json_output):
         print(f"Review these exact calls; /approve {reply.proposal_id} or /cancel {reply.proposal_id}")
 
 
+def run_terminal(bot, json_output):
+    """Read human requests/approvals; cancel pending work at EOF or exit."""
+    import sys
+    pending_id = None
+    if not json_output:
+        print("Enter a request; review proposed writes with /approve ID or /cancel ID. /quit exits.")
+    while True:
+        try:
+            line = input("You> " if not json_output else "")
+        except (EOFError, KeyboardInterrupt):
+            break
+        if line == "/quit":
+            break
+        command, _, token = line.partition(" ")
+        if command in ("/approve", "/cancel"):
+            reply = bot.confirm(token.strip(), approved=command == "/approve")
+        else:
+            reply = bot.ask(line)
+        pending_id = reply.proposal_id
+        _print_reply(reply, json_output)
+    if pending_id:
+        cancelled = bot.confirm(pending_id, approved=False)
+        if cancelled.error:
+            print("Session closed; cancellation trace could not be persisted.", file=sys.stderr)
+            return 1
+    return 0
+
+
 def main(argv=None):
     """Terminal session; only user input can confirm an in-memory proposal."""
     import argparse
@@ -238,35 +272,13 @@ def main(argv=None):
     parser.add_argument("--json", action="store_true", help="One JSON reply per request; no input prompts.")
     arguments = parser.parse_args(argv)
     notes = tasks = None
-    pending_id = None
     try:
         provider = OllamaProvider(arguments.model, base_url=arguments.base_url, timeout=arguments.timeout)
         tasks = TasksService(arguments.db, calendar_timezone=arguments.timezone)
         notes = NotesService(arguments.db)
         bot = Chatbot(provider, DirectTools(notes, tasks), trace_path=arguments.trace or arguments.db.with_suffix(".chat.jsonl"),
                       max_steps=arguments.max_steps)
-        if not arguments.json:
-            print("Enter a request; review proposed writes with /approve ID or /cancel ID. /quit exits.")
-        while True:
-            try:
-                line = input("You> " if not arguments.json else "")
-            except (EOFError, KeyboardInterrupt):
-                break
-            if line == "/quit":
-                break
-            command, _, token = line.partition(" ")
-            if command in ("/approve", "/cancel"):
-                reply = bot.confirm(token.strip(), approved=command == "/approve")
-            else:
-                reply = bot.ask(line)
-            pending_id = reply.proposal_id
-            _print_reply(reply, arguments.json)
-        if pending_id:
-            cancelled = bot.confirm(pending_id, approved=False)
-            if cancelled.error:
-                print("Session closed; cancellation trace could not be persisted.", file=sys.stderr)
-                return 1
-        return 0
+        return run_terminal(bot, arguments.json)
     except (ValueError, ValidationError) as error:
         print(f"Invalid Chatbot configuration: {error}", file=sys.stderr)
         return 2
