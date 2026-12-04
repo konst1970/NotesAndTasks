@@ -117,6 +117,7 @@ class TasksService(SQLiteService):
         self, database: str | Path, *, calendar_timezone: str,
         clock: Callable[[], datetime] = utc_now,
         audit_clock: Callable[[], datetime] = utc_now,
+        connection: sqlite3.Connection | None = None,
     ) -> None:
         if not isinstance(calendar_timezone, str):
             raise ValidationError("calendar_timezone must be a timezone name")
@@ -124,7 +125,7 @@ class TasksService(SQLiteService):
             self._timezone = ZoneInfo(calendar_timezone)
         except (ZoneInfoNotFoundError, ValueError) as error:
             raise ValidationError("calendar_timezone must name an available timezone") from error
-        super().__init__(database, clock=clock, audit_clock=audit_clock)
+        super().__init__(database, clock=clock, audit_clock=audit_clock, connection=connection)
 
     @audited
     def create_task(self, command: CreateTask) -> Task:

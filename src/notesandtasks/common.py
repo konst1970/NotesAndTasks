@@ -1,11 +1,12 @@
 """Shared validation, clock and local SQLite infrastructure for core services."""
 
 from collections.abc import Callable
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 import sqlite3
-from uuid import UUID
+from uuid import UUID, uuid4
 
 
 class ValidationError(ValueError):
@@ -49,14 +50,18 @@ class SQLiteService:
     def __init__(
         self, database: str | Path, *, clock: Callable[[], datetime] = utc_now,
         audit_clock: Callable[[], datetime] = utc_now,
+        connection: sqlite3.Connection | None = None,
     ) -> None:
         self._clock = clock
         self._audit_clock = audit_clock
         self._audit_active = False
         self._audit_entity_ids: set[UUID] = set()
         self._audit_event_ids: set[UUID] = set()
-        self._connection = sqlite3.connect(database)
+        self._owns_connection = connection is None
+        self._connection = sqlite3.connect(database) if connection is None else connection
         self._connection.row_factory = sqlite3.Row
+        if not self._owns_connection:
+            return  # Borrow an already initialized connection without committing its work.
         self._connection.execute("PRAGMA foreign_keys = ON")
         with self._connection:
             self._connection.execute(
@@ -88,7 +93,28 @@ class SQLiteService:
             )
 
     def close(self) -> None:
-        self._connection.close()
+        if self._owns_connection:
+            self._connection.close()
+
+    @contextmanager
+    def transaction(self):
+        """Commit an owned unit, or use a savepoint within the caller's transaction."""
+        outer = self._connection.in_transaction
+        name = "operation_" + uuid4().hex
+        self._connection.execute(f"SAVEPOINT {name}" if outer else "BEGIN IMMEDIATE")
+        try:
+            yield
+            if outer:
+                self._connection.execute(f"RELEASE SAVEPOINT {name}")
+            else:
+                self._connection.commit()
+        except BaseException:
+            if outer:
+                self._connection.execute(f"ROLLBACK TO SAVEPOINT {name}")
+                self._connection.execute(f"RELEASE SAVEPOINT {name}")
+            else:
+                self._connection.rollback()
+            raise
 
     def _now(self) -> datetime:
         now = self._clock()

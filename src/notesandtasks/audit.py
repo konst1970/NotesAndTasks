@@ -100,22 +100,18 @@ def audited(
         self._audit_entity_ids = set()
         self._audit_event_ids = set()
         try:
-            self._connection.execute("BEGIN IMMEDIATE")
-            result = operation(self, *args, **kwargs)
-            entities = self._audit_entity_ids | _result_ids(result)
-            _record(self, context, stamp, operation.__name__, "SUCCESS", entities,
-                    associated_events | self._audit_event_ids)
-            self._connection.commit()
+            with self.transaction():
+                result = operation(self, *args, **kwargs)
+                entities = self._audit_entity_ids | _result_ids(result)
+                _record(self, context, stamp, operation.__name__, "SUCCESS", entities,
+                        associated_events | self._audit_event_ids)
             return result
         except BaseException as error:
-            self._connection.rollback()
             try:
-                self._connection.execute("BEGIN IMMEDIATE")
-                _record(self, context, stamp, operation.__name__, "FAILURE", set(), associated_events,
-                        type(error).__name__)
-                self._connection.commit()
+                with self.transaction():
+                    _record(self, context, stamp, operation.__name__, "FAILURE", set(), associated_events,
+                            type(error).__name__)
             except BaseException as audit_error:
-                self._connection.rollback()
                 raise AuditError("audit evidence could not be persisted; domain changes rolled back") from audit_error
             raise
         finally:
