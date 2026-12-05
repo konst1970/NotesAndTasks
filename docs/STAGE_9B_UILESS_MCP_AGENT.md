@@ -7,6 +7,8 @@
 **Scope:** implement and deterministically verify the sixth interaction configuration.  
 **Language:** English for all source code, tests, technical documentation and logs.
 
+**Implementation baseline:** `main`, `26846cba314811c96cd69b8dacbbd87351cecfed` plus uncommitted local Stage 9B changes (5 December 2026). The reference baseline above is historical.
+
 ## 1. Objective
 
 Implement **A6 — UI-less AI + MCP**, an explicitly enabled, event-driven AI agent that processes durable `note.created` events without a conversational session and invokes application tools through a real local Model Context Protocol (MCP) client/server connection.
@@ -184,3 +186,204 @@ Return a concise completion report containing:
 6. Confirmation that no commit, push or remote repository change was made without specific authorization.
 
 **Do not proceed to Stage 10, Stage 11, the architecture-selection optimizer, or formal experimental data collection automatically. Stop after Stage 9B and report the evidence to the owner.**
+
+## 9. Implementation and verification record
+
+This section records implementation evidence separately from the original
+assignment above. The owner approved the reviewed A6 amendment before 9B.1,
+then authorized each subsequent increment. The amendment added IR-10, AR-09,
+EI-08, TC-AM01–TC-AM10, A6 coverage/autonomous variants and three applicable
+scenario pairs. Documentation completion changes no normative requirements,
+test IDs, fixtures or expected results. The original Stage 9/A5 evidence is
+preserved. HEAD remains the implementation baseline above; this is local work,
+not a new committed release.
+
+### 9.1 Implemented boundaries and files
+
+| Area | Files under `src/notesandtasks/` | Verified behavior |
+|---|---|---|
+| Shared decisions/contracts | `tool_backend.py`, `agent_planner.py`, `agent_execution.py`; refactored `agent.py`, `chatbot.py`, `events.py` | A3–A6 share tool/provider contracts and applicable planning/execution logic; A5 remains direct. |
+| Server event session | `agent_session.py`, `mcp_agent_contract.py`, `mcp_agent_server.py` | Dedicated local stdio endpoint, durable claim, event/attempt/token binding, independent policy/evidence checks, one connection for task/event/audit transaction, expiry/EOF rollback and bound final report. |
+| Transport and controller | `mcp_agent_tools.py`, `mcp_agent.py` | Actual SDK discovery/calls, no client-side domain executor/fallback, one-pass CLI, bounded lifecycle, unknown-outcome fencing/reconciliation and disabled dependency isolation. |
+| Independent verification | `tests/test_tool_backend.py`, `tests/test_agent_planner.py`, `tests/test_agent_execution.py`, `tests/test_agent_session*.py`, `tests/test_mcp_agent*.py`, `tests/test_agent_comparison_oracle.py`, supporting `tests/agent_comparison.py` and fault/crash/network peers | Exact domain facts, all 24 contracts with denials, real transport and process-failure windows, audit/privacy, replay, reusable preview and independent A5/A6 fixture comparisons. |
+| Test oracle correction | `tests/test_cli_equivalence.py` | Stable full-row ordering after generated-ID normalization; tested to retain sensitivity to incorrect fields and multiplicity. No production change was needed in 9B.5. |
+| Operator/evidence documentation | `README.md`, `AGENTS.md`, `docs/AGENT.md`, `docs/MCP.md`, `docs/SRS.md`, `docs/TEST_SPEC.md`, `docs/plan.md`, this file | Actual A6 usage, status, traceability and evidence; original requirements/rules/history retained. The LaTeX/PDF scientific report is unchanged. |
+
+Model-driven domain operations cross MCP individually. The server exposes the
+24 existing domain contracts, not a disguised call to run A5. Trusted lifecycle
+controls are outside the model inventory; the planner additionally supplies
+`request_clarification`. Allowed source-linked task calls are provisional until
+their effects, successful audits and COMPLETED state commit together. Rejection
+or interruption rolls back the event transaction. A6 uses the same canonical
+`.agent.lock` as A5, acquired by the dedicated server before opening storage.
+
+An unavailable/invalid reply never authorizes automatic call replay. A fresh
+server must fence the prior worker before reading durable state. Confirmed
+COMPLETED is returned without repeating effects; a confirmed rolled-back claim
+retains its persistent attempt count. Unavailable authoritative evidence remains
+OUTCOME_UNKNOWN. A6 stops the current pass after uncertainty; unconfirmed
+shutdown permanently prevents reuse of that controller instance.
+
+### 9.2 Operator commands and evidence interpretation
+
+The actual [A6 guide](MCP.md#a6-event-driven-ui-less-ai-with-mcp) documents every
+flag, default, status and exit code. The [disposable walkthrough](MCP.md#disposable-a6-walkthrough)
+creates F3 through the CLI before preview, live processing and replay. With an
+installed environment and model, the corresponding agent commands are:
+
+```bash
+# Substitute a disposable seeded database and an installed local model.
+demo_db='/path/to/disposable/demo.sqlite3'
+model_name='MODEL_NAME'
+# A5: direct tools, one enabled pass
+python -m notesandtasks.agent --db "$demo_db" --timezone Europe/Kyiv \
+  --enable --model "$model_name" --json
+# A6: disabled, no storage/provider/MCP work
+python -m notesandtasks.mcp_agent --db "$demo_db" --timezone Europe/Kyiv --json
+# A6: reusable preview
+python -m notesandtasks.mcp_agent --db "$demo_db" --timezone Europe/Kyiv \
+  --enable --dry-run --model "$model_name" --json
+# A6: live pass; use its own initial fixture for comparison with A5
+python -m notesandtasks.mcp_agent --db "$demo_db" --timezone Europe/Kyiv \
+  --enable --model "$model_name" --json
+```
+
+Do not run the enabled A5 and A6 comparison commands successively against one
+already-processed queue. Restore separate equivalent initial fixtures first.
+The normal JSON result is `{status, events}`, not the domain CLI's `{ok,
+result}` envelope. An event reports its actual status, event/correlation IDs,
+attempt count, results, error and preview proposal. If begin metadata cannot be
+confirmed, attempt/correlation can be null; missing evidence is not zero.
+
+Defaults are 2 durable live attempts, 8 provider rounds, 60-second provider
+requests, 10-second MCP requests and a 300-second server idle event deadline.
+Retries happen only on a later invocation within the same budget. Dry-run
+consumes no live attempt or domain/event-status mutation and remains eligible
+for later live execution. Errors and unknown outcomes return exit 1, bad
+configuration returns 2, and disabled/idle/success returns 0. Startup failures
+can use sanitized stderr even with `--json`.
+
+Runtime configuration is `AGENT_MCP`, distinct from A5 `AGENT` and A4 `MCP`.
+The default protocol trace is `<database basename>.agent-mcp.chat.jsonl`.
+SQLite application/event audits and metadata traces retain event, attempt,
+correlation, policy and outcome information without raw note/task text or
+session tokens. Console results/proposals can contain requested application
+data. Development output below uses synthetic fixtures only.
+
+### 9.3 Incremental TDD and regression evidence
+
+All paths in this section refer to retained local, Git-ignored evidence.
+Fresh clones do not include these files. `logs/development.log` is the
+append-only chronological index; per-run `-completion.json` files identify
+every targeted/regression log, actual failure, correction and changed-file hash.
+Passing mock-provider checks establish software behavior under those inputs,
+not actual model accuracy.
+
+| Increment and run ID | Actual Red / Green / Refactor record | Final accumulated suite |
+|---|---|---|
+| 9B.0 `20261204T203326Z-stage9b0-b51b4fcf` | Read-only inspection, actual baseline and proposed amendment; literal production Red/Green N/A. Approved delta retained as `-spec-amendment-v2.patch` / `.json`. | 1049 passed, no failures/errors/skips; exit 0. |
+| 9B.1 `20261204T204253Z-stage9b1-4ff9e27f` | Backend: Red 3 failures → Green 81 selected passes → Refactor 1052 passes. Planner: Red 23 failures → Green 23 targeted + 198 existing passes → final regression. | 1075 passed; exit 0; 137.95 s. |
+| 9B.2 `20261204T210426Z-stage9b2-8c6bf555` | Four cycles: executor Red 3; server Red 33 plus a later annotation regression; client Red 13 with two intermediate defects; expiry/boundaries Red 7 with 53 already passing. Corrections and targeted Green runs retained; no manufactured failures for passing cases. | 1139 passed, 1 warning; exit 0; 171.00 s. |
+| 9B.3 `20261205T055038Z-stage9b3-85bc3907` | Reconciliation Red 19 plus a later audit regression → Green 20 / 81 relevant passes. Process/storage faults: corrected Red 4 behavior failures / 12 already passing after two fixture corrections → Green 16 / 97 relevant passes → final regression. | 1175 passed, 2 warnings; exit 0; 239.10 s. |
+| 9B.4 `20261205T134111Z-stage9b4-3e458698` | Four cycles: Red 5 final-report failures → Green 28; Red 35 controller failures → Green 35 + 51 existing; CLI Red 25 / 1 already passing → Green 26 + 37 existing after FD-capture fixture correction; shutdown Red 2 / 4 already passing → Green 92 relevant cases. Intermediate full suites retained. | 1247 passed, 2 warnings; exit 0; 293.80 s. |
+| 9B.5 `20261205T142116Z-stage9b5-ed53e60d` | 48 new contract checks already passed. Four paired-workflow failures exposed UUID-dependent test ordering: dedicated oracle Red 1 failure / 8 passes → one-line comparator fix → Green 123 → 1328-test regression. Isolation fixture correction restored only required Tk under Python `-S`; 18 isolation/network checks passed. Production unchanged. | 1346 passed, 3 warnings; exit 0; 379.63 s. |
+| 9B.6 `20261205T170741Z-stage9b6-11b2bc99` | Documentation-only; AGENTS §4 permits logged pre/post checks. Precheck found 7 stale status statements (exit 1); postcheck, actual synthetic command verification and final regression are retained under this run ID. No artificial Red/Green or production/test changes. | See final verification outcome below. |
+
+The [executed test index](TEST_SPEC.md#12-executed-stage-9b-verification) maps
+IR-10 / AR-09 / EI-08, TC-AM01–10, A6 TC-A01–12 and applicable TC-I05–11 /
+TC-COV-AGENT_MCP-01–21 / TC-Q families to actual files. The 9B.5 `-coverage.json`
+lists all 99 newly executed parameter cases, separately from the planned test
+families. No failures/errors/skips remain in the accepted 9B.1–9B.5 final suites.
+
+Retained independently checked artifact manifests:
+
+- `logs/20261204T210426Z-stage9b2-8c6bf555-protocol-evidence.json`: actual positive/denied/rollback protocol behavior.
+- `logs/20261205T055038Z-stage9b3-85bc3907-recovery-evidence.json`: actual crash/response-loss/fencing and independent durable state.
+- `logs/20261205T134111Z-stage9b4-3e458698-operator-evidence.json`: headless CLI, preview/live/replay, final-report and unknown-outcome artifacts.
+- `logs/20261205T142116Z-stage9b5-ed53e60d-equivalence-evidence.json`: independent A5/A6 fixtures, SQL counts/fields, audit/protocol records and base-wheel hashes.
+- `logs/20261205T170741Z-stage9b6-11b2bc99-completion.json`: final documentation/command/regression results and overall Stage 9B decision, created only after verification passes.
+
+The 9B.6 checks preserve all source/test/packaging and scientific-report bytes,
+the original SRS requirement rows, test expectations, revision history and all
+AGENTS rules. Every documentation link, code-fence boundary and the 34-pair
+applicability matrices is checked. Documented agent commands are executed with
+a local HTTP provider double and real MCP on a disposable F3 database, including
+disabled mode, preview, live processing and replay; no live model is involved.
+
+### 9.4 Limits and next gate
+
+Known intermittent Tkinter `Variable.__del__` main-thread cleanup warnings
+remain visible in full-suite logs. They predate A6; they were not suppressed or
+treated as failed assertions. The verification environment uses Python 3.13.5,
+SQLite 3.46.1, pytest 9.2.0, MCP 2.3.0, anyio 4.16.0, jsonschema 4.26.0,
+pydantic 2.14.4 and a real Xvfb display with Tk 8.6. Other supported Python
+versions are not established by this single-environment run.
+
+A5/A6 share authorized domain outcomes and policy, not every internal failure
+representation: A5 completion-storage failure can retain a RUNNING durable
+claim, whereas A6 can report recorded rollback/retry. Both must leave zero
+partial effects/success audits and preserve attempts. MCP-specific lost-reply
+conditions are separately tested, not invented for A5. The shared evidence guard
+is conservative literal validation and cannot establish general semantic
+actionability. Legacy direct/MCP tool-description wording and control-message /
+transaction overhead remain potential research confounds.
+
+**Not run in Stage 9B:** live-model accuracy evaluation, formal TC-I12/13 or
+research TC-E trials, human usability/timing studies, benchmark analysis or
+scientific-chapter revision. No models were downloaded and no personal database
+was used. The 34 applicable scenario/configuration pairs are a plan, not
+completed experiments. NFR-08 documentation here does not satisfy future formal
+trial reproducibility by itself.
+
+The proposed next step is Stage 10: complete the six-configuration acceptance
+matrix and quality/architecture audit, adding failing regressions for any gap
+and retaining independent state evidence and full regression logs. Owner
+authorization is required to begin it. Stage 11 harness/protocol/trials remain
+separate; formal collection requires an approved experimental protocol. No
+staging, commit, push or remote repository action is authorized by Stage 9B.
+
+### 9.5 Final verification outcome — 5 December 2026
+
+The final accumulated regression completed with **1346 passed, 0 failed,
+0 errors, 0 skipped, 3 warnings, exit 0, 424.85 seconds**. All GUI acceptance
+cases used real Tk/Xvfb. The warnings are the retained intermittent Tkinter
+destructor warnings described above. The local command actually executed was:
+
+```bash
+.venv/bin/python logs/tools/stage9b6.py VERIFY final-regression \
+  .venv/bin/python logs/tools/with-display.py \
+  env PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+  NOTESANDTASKS_TEST_WHEEL=logs/builds/20261205T142116Z-stage9b5-ed53e60d/notesandtasks-0.1.0-py3-none-any.whl \
+  .venv/bin/python -m pytest -q \
+  --junitxml=logs/tests/20261205T170741Z-stage9b6-11b2bc99-final.xml
+```
+
+The logging/display helpers and unchanged offline base wheel are local ignored
+verification artifacts; they are not prerequisites supplied by a fresh clone.
+The ordinary installed command remains `python -m pytest -q`, with a display
+required for full GUI acceptance.
+
+Actual final output is retained in
+`logs/tests/20261205T170741Z-stage9b6-11b2bc99-final-regression-20d8c133.log`,
+with the JUnit file named above. Documentation checks passed for original
+requirement/test/rule preservation, source/test/report byte integrity, 58 local
+links/anchors, all code-fence boundaries and both 34-pair applicability matrices.
+The synthetic command run passed preview/live/replay and independent A5 state
+comparison; its commands, outputs, database facts and protocol hashes are in
+`logs/20261205T170741Z-stage9b6-11b2bc99-operator-evidence.json` and
+`logs/tests/20261205T170741Z-stage9b6-11b2bc99-documented-commands-final-b14a72b2.log`.
+Earlier failed documentation/helper/whitespace checks remain in separate logs
+with their actual exit statuses and corrections. They were not application
+regression failures. Literal Red/Green for 9B.6 is N/A under the documented
+documentation-only exception; earlier production TDD cycles remain preserved.
+
+Stage 9B's assigned deterministic implementation and documentation gate is
+complete; no required check in this scope remains blocked, failed or skipped.
+The completion manifest records final evidence hashes and the append-only END
+records. The stage began on a clean `main` at
+`26846cba314811c96cd69b8dacbbd87351cecfed`; HEAD is unchanged. There are 42
+changed/new project files from Stage 9B in the working tree, none staged.
+Only the eight existing documentation files changed during 9B.6; all production
+and test bytes match the accepted 9B.5 baseline. No Git add, commit, push or
+remote repository change occurred. Work stops here for owner review. Stage 10
+and the unexecuted research checks listed above require their separate gates.

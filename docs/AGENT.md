@@ -167,3 +167,20 @@ operations are never executed by bypassing policy to claim equivalence.
 Stage 9 performs no live-model or formal research trials. TC-I13 remains for
 Stage 11 under an owner-approved protocol. Development and test logs are retained
 locally in `logs/development.log` and `logs/tests/`, outside normal commits.
+
+## A6: event-driven MCP alternative
+
+Stage 9B implements A6 separately as `python -m notesandtasks.mcp_agent`.
+It uses real local stdio MCP, the same planner/evidence guard and restricted
+policy, with server-owned event transactions and fenced durable-state recovery.
+The A5 commands above remain the direct-tools reference. A4 remains the
+human-initiated MCP host and requires conversation review for mutations.
+
+See [A6 installation, commands and recovery](MCP.md#a6-event-driven-ui-less-ai-with-mcp)
+and the [Stage 9B evidence record](STAGE_9B_UILESS_MCP_AGENT.md#9-implementation-and-verification-record).
+Use independently restored initial fixtures for A5/A6 comparisons. Shared
+authorized task outcomes, replay and preview semantics are verified; internal
+storage-failure reporting can differ (A5 retains a RUNNING claim when completion
+storage is unavailable; A6 may persist a rollback/retry outcome). Neither report
+establishes live-model accuracy. Stage 10 acceptance and Stage 11 trials remain
+separate review gates.

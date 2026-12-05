@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from .audit import OperationContext
 from .direct_tools import DirectTools, ToolInputError
 from .providers import Provider, ProviderError
+from .tool_backend import ToolBackend
 
 
 SYSTEM = """You are the local NotesAndTasks operation planner. Use the supplied tools.
@@ -58,7 +59,7 @@ class Trace:
 class Chatbot:
     """Bounded provider calls, one-use approval snapshots, and actual service outcomes."""
 
-    def __init__(self, provider: Provider, tools, *, trace_path, max_steps=8, configuration="CHAT"):
+    def __init__(self, provider: Provider, tools: ToolBackend, *, trace_path, max_steps=8, configuration="CHAT"):
         if type(max_steps) is not int or max_steps < 1:
             raise ValueError("max_steps must be a positive integer")
         self.provider, self.tools = provider, tools

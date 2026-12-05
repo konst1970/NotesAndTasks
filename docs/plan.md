@@ -2,17 +2,17 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.1 |
-| Date | 2026-12-03 |
-| Status | Proposed for author approval |
+| Version | 0.2 |
+| Date | 2026-12-04 |
+| Status | Implementation through Stage 9B; Stage 10/11 gates pending (status note 2026-12-05) |
 | Repository | `konst1970/NotesAndTasks` |
-| Requirements baseline | SRS v0.1 |
-| Verification baseline | TEST_SPEC v0.1 |
+| Requirements baseline | SRS v0.2 |
+| Verification baseline | TEST_SPEC v0.2 |
 | Intended location | `docs/plan.md` |
 
 ## 1. Purpose and governing documents
 
-This plan translates the existing requirements and test specification into an incremental implementation sequence for Codex. NotesAndTasks is a compact local-first notebook and task manager and a research testbed for comparing five interaction configurations. The shared domain implementation must remain the same across configurations.
+This plan translates the existing requirements and test specification into an incremental implementation sequence for Codex. NotesAndTasks is a compact local-first notebook and task manager and a research testbed for comparing six interaction configurations, with A6 added in Stage 9B. The shared domain implementation must remain the same across configurations.
 
 Read the following files in full before beginning work:
 
@@ -92,21 +92,29 @@ A partial stage may be reported but not declared complete. BLOCKED, NOT RUN and 
 
 ## 3. Implementation sequence
 
-| Stage | Work package | Dependencies | Primary completion evidence | Initial status |
+| Stage | Work package | Dependencies | Primary completion evidence | Current status (2026-12-05) |
 |---|---|---|---|---|
-| 1 | Project setup and test environment | Existing documentation | Environment and smoke-test logs | NOT STARTED |
-| 2 | Notes core | 1 | Note behavior tests | NOT STARTED |
-| 3 | Tasks core | 2 | Task and summary tests | NOT STARTED |
-| 4 | SQLite persistence and relationships | 2–3; integrate earlier where required | Restart, transaction, relationship and invariant tests | NOT STARTED |
-| 5 | CLI | 4 | CLI acceptance and contract tests | NOT STARTED |
-| 6 | GUI | 4–5 | GUI acceptance and contract tests | NOT STARTED |
-| 7 | Chatbot | 4–6 | Direct-tool and mock-LLM tests | NOT STARTED |
-| 8 | MCP-based AI | 7 | MCP discovery, tool invocation and host tests | NOT STARTED |
-| 9 | UI-less AI | 7–8; durable events from 4 | Policy, recovery and replay tests | NOT STARTED |
-| 10 | Cross-configuration verification | 5–9 | Full regression suite, operation equivalence and inspections | NOT STARTED |
+| 1 | Project setup and test environment | Existing documentation | Environment and smoke-test logs | IMPLEMENTED |
+| 2 | Notes core | 1 | Note behavior tests | IMPLEMENTED |
+| 3 | Tasks core | 2 | Task and summary tests | IMPLEMENTED |
+| 4 | SQLite persistence and relationships | 2–3; integrate earlier where required | Restart, transaction, relationship and invariant tests | IMPLEMENTED |
+| 5 | CLI | 4 | CLI acceptance and contract tests | IMPLEMENTED |
+| 6 | GUI | 4–5 | GUI acceptance and contract tests | IMPLEMENTED |
+| 7 | Chatbot | 4–6 | Direct-tool and mock-LLM tests | IMPLEMENTED; formal live evaluation pending |
+| 8 | MCP-based AI | 7 | MCP discovery, tool invocation and host tests | IMPLEMENTED; formal live evaluation pending |
+| 9 | UI-less AI | 7–8; durable events from 4 | Policy, recovery and replay tests | IMPLEMENTED |
+| 9B | UI-less AI with MCP (A6) | 9; approved specification amendment | Real MCP, server policy, event atomicity/recovery and A5 equivalence | IMPLEMENTED; evidence and final review in Stage 9B record |
+| 10 | Cross-configuration verification | 5–9B | Full regression suite, operation equivalence and inspections | NOT STARTED |
 | 11 | Benchmark harness and research experiments | 10; approved experiment protocol before formal trials | Raw trial records and independent evaluation | NOT STARTED |
 
 The sequence follows AGENTS.md. Persistence may be introduced incrementally with the first feature that needs it; do not build a redundant in-memory application and then rewrite it. Dependencies do not require duplication of code. A deferred test remains tracked until its prerequisite exists.
+
+The checklists below remain reusable stage instructions, not a retrospective
+record of executed commands. Current implementation evidence is indexed in
+[TEST_SPEC §12](TEST_SPEC.md#12-executed-stage-9b-verification) and the
+[Stage 9B report](STAGE_9B_UILESS_MCP_AGENT.md#9-implementation-and-verification-record).
+Stage 10 has not been started; an accumulated passing suite alone does not
+replace its complete acceptance audit.
 
 ## 4. Stage 1 — Project setup and test environment
 
@@ -336,9 +344,27 @@ The sequence follows AGENTS.md. Persistence may be introduced incrementally with
 
 **Mandatory evidence:** event IDs and state transitions, policy decisions, fault-injection and restart results, independent state snapshots, TDD and regression logs.
 
+## 12A. Stage 9B — Event-driven UI-less AI with MCP (A6)
+
+Implement the scope in [STAGE_9B_UILESS_MCP_AGENT.md](STAGE_9B_UILESS_MCP_AGENT.md) after the owner approves the exact specification delta. Keep A5 direct and A4 human initiated. No formal trials or automatic progression to Stage 10/11.
+
+| Increment | Work and required evidence |
+|---|---|
+| 9B.0 | Inspect current revision/state and source constraints; actual baseline regression; reviewable specification delta and explicit amendment approval |
+| 9B.1 | Minimal shared tool contract/agent decision logic; preserve A3–A5 contracts; TDD and regression |
+| 9B.2 | Autonomous stdio MCP server/client, discovered domain schemas, trusted event controls, server-side policy/evidence; actual subprocess tests |
+| 9B.3 | Server-owned event transaction with durable claim; event/attempt session binding; read-after-write, atomic completion, termination/fencing and durable-state reconciliation; real fault windows |
+| 9B.4 | One-pass A6 controller and CLI; disabled isolation, local provider, dry-run, retry/step/timeouts, accurate errors and results; no direct fallback |
+| 9B.5 | Independent A5/A6 state equivalence, all 24 current domain contracts, denials, recovery/unknown outcomes, audit/privacy, dependency isolation and full accumulated regression |
+| 9B.6 | Verified A6 operator documentation, traceability and evidence report; stop for owner review |
+
+**Traceability:** IR-10, AR-09, EI-08 and all applicable existing FR/DR/IR/AR/EI/NFR cases; TC-AM01–TC-AM10, A6 variants of TC-A01–TC-A12 and TC-I05–TC-I11, TC-COV-AGENT_MCP-01–21. Count current shared tools at the inspected revision.
+
+**Gate:** real MCP execution, authoritative server policy, no direct fallback, equivalent authorized state, atomic task/audit/completion behavior, safe lost-reply reconciliation, finite recovery, reusable dry-run and concurrent-worker exclusion pass with persistent evidence. No provisional result is reported as committed. Retain all original Stage 9 evidence and commands. Every production increment and fix follows Red/Green/Refactor.
+
 ## 13. Stage 10 — Cross-configuration verification
 
-**Objective:** verify that all five configurations obey the same domain contracts and that the system satisfies the mandatory deterministic acceptance requirements before research trials.
+**Objective:** verify that all six configurations obey the same domain contracts and that the system satisfies the mandatory deterministic acceptance requirements before research trials.
 
 ### Work packages
 
@@ -397,18 +423,18 @@ Do not select favorable outcomes retrospectively or change the oracle after seei
 
 Use the fixtures and expected outcomes in TEST_SPEC, not a newly invented dataset. The following matrix reproduces the planned scenario applicability from TEST_SPEC section 7.2:
 
-| Scenario | CLI | GUI | Chatbot | MCP | UI-less AI |
-|---|:---:|:---:|:---:|:---:|:---:|
-| SC-01 — Create note | Y | Y | Y | Y | N/A |
-| SC-02 — Create task | Y | Y | Y | Y | N/A |
-| SC-03 — Search notes | Y | Y | Y | Y | N/A |
-| SC-04 — Update selected tasks | Y | Y | Y | Y | N/A |
-| SC-05 — Extract tasks | Y | Y | Y | Y | Y |
-| SC-06 — Ambiguous deadlines | Y | Y | Y | Y | Y |
-| SC-07 — Task summary | Y | Y | Y | Y | N/A |
-| SC-08 — Autonomous event and replay | N/A | N/A | N/A | N/A | Y |
+| Scenario | CLI | GUI | Chatbot | MCP | UI-less AI (A5) | UI-less AI + MCP (A6) |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| SC-01 — Create note | Y | Y | Y | Y | N/A | N/A |
+| SC-02 — Create task | Y | Y | Y | Y | N/A | N/A |
+| SC-03 — Search notes | Y | Y | Y | Y | N/A | N/A |
+| SC-04 — Update selected tasks | Y | Y | Y | Y | N/A | N/A |
+| SC-05 — Extract tasks | Y | Y | Y | Y | Y | Y |
+| SC-06 — Ambiguous deadlines | Y | Y | Y | Y | Y | Y |
+| SC-07 — Task summary | Y | Y | Y | Y | N/A | N/A |
+| SC-08 — Autonomous event and replay | N/A | N/A | N/A | N/A | Y | Y |
 
-`Y` means applicable, not passed. For SC-05/SC-06 the human performs interpretation in CLI/GUI, while AI configurations use the appropriate tool path. UI-less AI uses a corresponding event; its policy remains in force. The matrix contains 31 applicable scenario/configuration pairs before repetitions. If an approved protocol changes applicability, explicitly reconcile it with the baseline and record the reason.
+`Y` means applicable, not passed. For SC-05/SC-06 the human performs interpretation in CLI/GUI, while AI configurations use the appropriate tool path. UI-less AI uses a corresponding event; its policy remains in force. The matrix contains 34 applicable scenario/configuration pairs before repetitions (31 original plus A6 SC-05/SC-06/SC-08). If an approved protocol changes applicability, explicitly reconcile it with the baseline and record the reason.
 
 - [ ] Restore verified initial state before every trial, including relevant event state.
 - [ ] Execute the approved number of trials in each applicable treatment.
@@ -425,7 +451,7 @@ Use the fixtures and expected outcomes in TEST_SPEC, not a newly invented datase
 - [ ] Calculate success rates, elapsed-time statistics, human interactions, domain operations, state errors, observable token usage and repeatability as defined in the approved protocol.
 - [ ] If adopted, compute the autonomy coefficient using the agreed inventory; mark undefined cases correctly.
 - [ ] Compare CLI/GUI, direct Chatbot/MCP and direct Chatbot/UI-less AI while acknowledging differences in initiation, policy and workflow scope.
-- [ ] Distinguish observed associations from isolated causal effects. The five reference configurations are not a full factorial design.
+- [ ] Distinguish observed associations from isolated causal effects. The four AI configurations cover a 2 x 2 initiation/integration layout; authorization and interaction remain confounds, and the six configurations are not a full factorial design over all factors.
 - [ ] Produce reproducible tables and figures using actual collected data, with links to the corresponding local result artifacts.
 - [ ] Record limitations, failed scenarios, variability, hardware/model dependencies and any protocol deviations.
 - [ ] Prepare material for the planned 20–25-page monograph chapter only when requested; do not claim scientific novelty or successful hypotheses without evidence.
@@ -445,10 +471,11 @@ This table identifies the main planned verification points. It supplements, rath
 | DR-01–DR-08 (data rules) | 2–4 | 4 |
 | IR-01–IR-02 (CLI/GUI) | 5–6 | 10 |
 | IR-03–IR-04 (Chatbot/MCP) | 7–8 | 10 deterministic; 11 live trials |
-| IR-05 (UI-less AI) | 9 | 10 deterministic; 11 live trials |
+| IR-05 (UI-less AI) | 9, 9B | 10 deterministic; 11 live trials |
 | IR-06–IR-09 (coverage/extraction/ambiguity/reporting) | 5–9 | 10 deterministic; 11 live trials |
-| AR-01–AR-08 (autonomous execution) | 4, 9 | 9–10 |
-| EI-01–EI-07 (interfaces) | 2–9 | 10 |
+| AR-01–AR-09 (autonomous execution) | 4, 9, 9B | 9B–10 |
+| IR-10, EI-08 (A6 transport and boundary) | 9B | 9B–10; live trials in 11 |
+| EI-01–EI-08 (interfaces) | 2–9B | 10 |
 | NFR-01–NFR-10 (quality) | Throughout implementation | 10; trial evidence in 11 |
 | ER-01–ER-08 (experiments) | 10–11 | 11, with ER-07 metric conditional |
 
@@ -456,7 +483,15 @@ At each gate use the actual applicable test IDs and parameter variants, not only
 
 ## 16. Open decisions and change control
 
-The following items remain subject to the owner’s decisions, consistent with SRS section 9 and TEST_SPEC section 10. Resolve them when they materially affect an increment; do not block unrelated work unnecessarily.
+The table retains the original decision checkpoints, consistent with SRS
+section 9 and TEST_SPEC section 10. The implementation choices for Stages 1–9B
+were resolved during their authorized increments and recorded in the persistent
+development log and operator guides. Examples include case-insensitive tag
+removal, inclusive/intersecting filters, replacement on relink, linked-task
+timestamps on note deletion, reviewed conversational mutations and reusable
+dry-run. They are no longer prerequisites awaiting a first decision. Research,
+license/publication and any new requirement changes still need the relevant
+owner approval; existing implementation approval is not trial authorization.
 
 | Decision | Required before |
 |---|---|
@@ -511,3 +546,33 @@ When Stage 1 is authorized, execute it using the entry checklist, meaningful pre
 | Version | Date | Description |
 |---|---|---|
 | 0.1 | 2026-12-03 | Initial detailed implementation sequence aligned with SRS v0.1, TEST_SPEC v0.1 and AGENTS.md; mandatory TDD and persistent evidence at every stage. |
+| 0.2 | 2026-12-04 | Add Stage 9B for A6, transport/session acceptance and the 34-pair research applicability matrix; Stage 10/11 gates retained. |
+
+## 20. Stage 9B implementation status — 5 December 2026
+
+The original Stage 9B reference commit is historical. Work was implemented on
+`26846cba314811c96cd69b8dacbbd87351cecfed` plus local changes; no commit or push
+was made during Stage 9B. The owner approved the exact A6 specification amendment
+before production work. IR-10, AR-09, EI-08, TC-AM01–10 and A6 variants were added
+under that approval; the documentation completion step changes no normative
+requirements or expected outcomes.
+
+| Increment | Recorded outcome |
+|---|---|
+| 9B.0 | Actual pre-change baseline: 1049 tests passed; amendment prepared and approved. |
+| 9B.1 | Shared tool backend/planner; TDD and 1075-test regression passed. |
+| 9B.2 | Real autonomous MCP server/client, session policy and provisional execution; 1139-test regression passed. |
+| 9B.3 | Actual process/fault windows, fenced reconciliation and replay protection; 1175-test regression passed. |
+| 9B.4 | Headless controller/CLI, bound final reports and fail-closed shutdown; 1247-test regression passed. |
+| 9B.5 | All 24 tool contracts, independent workflow/state/audit oracles, dependency and local-network isolation; 1346-test regression passed. |
+| 9B.6 | Existing operator documentation, preserved requirement/test baseline and evidence index; final verification recorded in the Stage 9B completion report. |
+
+See the [Stage 9B report](STAGE_9B_UILESS_MCP_AGENT.md#9-implementation-and-verification-record)
+for exact run IDs, Red/Green/Refactor evidence, final test output and remaining
+limitations. Logs are retained locally and ignored by Git. No formal trials,
+live-model evaluation or scientific chapter rewrite occurred in this stage.
+The next proposed work is Stage 10: audit every applicable six-configuration
+contract and quality requirement, add failing tests for any missing behavior,
+resolve defects through TDD and retain the acceptance matrix and logs. Stop for
+owner review before beginning it. Stage 11 remains separate and requires an
+approved experimental protocol before formal data collection.

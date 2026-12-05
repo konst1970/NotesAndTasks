@@ -4,7 +4,7 @@
 
 NotesAndTasks is a compact experimental software platform that combines personal notes and task management in a single application. Its primary research objective is to compare different ways of interacting with the same software system, from traditional human-operated interfaces to autonomous, event-driven AI execution.
 
-> **Project status:** Requirements and test specification stage. The application, interaction adapters, automated tests and benchmarks have not yet been implemented in this repository. The descriptions and examples below specify intended behavior, not released features or measured research results.
+> **Project status (5 December 2026):** The shared core and all six configurations are implemented in the local working tree through Stage 9B. A6 uses actual local stdio MCP with server-side policy, transactions and recovery. See the [Stage 9B evidence record](docs/STAGE_9B_UILESS_MCP_AGENT.md#9-implementation-and-verification-record). Stage 10 cross-configuration acceptance and Stage 11 protocol/harness/formal trials remain pending. Deterministic software tests do not establish model accuracy or the research hypothesis.
 
 ## Contents
 
@@ -27,7 +27,7 @@ NotesAndTasks is a compact experimental software platform that combines personal
 
 The project investigates how the distribution of control between a human, a user interface and an AI agent affects interaction with an application.
 
-The same application domain is deliberately kept small and understandable. Instead of comparing unrelated software products, NotesAndTasks will expose a common set of operations through five controlled interaction configurations.
+The same application domain is deliberately kept small and understandable. NotesAndTasks exposes a common set of operations through six interaction configurations so that later experiments can compare architectural choices within one application.
 
 The research aims to:
 
@@ -45,7 +45,7 @@ NotesAndTasks is intended to support a research chapter on architectural models 
 
 ### Notebook
 
-The notebook will support the following operations:
+The notebook supports the following operations:
 
 | Requirement | Capability |
 |---|---|
@@ -83,11 +83,10 @@ The notebook will support the following operations:
 
 A note can have zero or more associated tasks. A task can exist independently or refer to one source note. Deleting a note removes its task references without deleting the tasks.
 
-The AI-enabled configurations will additionally support extracting explicitly stated actionable items from notes and creating linked tasks through the same application services. In CLI and GUI configurations, the corresponding workflow is performed by the human.
-
+The AI configurations can extract explicit actionable items and create linked tasks through the shared services. CLI and GUI users perform the corresponding interpretation themselves. Live extraction quality remains to be measured.
 ## Interaction configurations
 
-The following five configurations are defined for the experiment.
+The following six configurations are implemented and available for the planned experiment.
 
 | Configuration | Initiation | Operation selection | Integration | Interactive UI required during execution |
 |---|---|---|---|---|
@@ -95,7 +94,8 @@ The following five configurations are defined for the experiment.
 | GUI | Human interaction | Human | Direct application API | Yes |
 | Chatbot | Human natural-language request | LLM, with clarification when needed | Direct application tools | Conversational session |
 | MCP-based AI | Human natural-language request | LLM, with clarification when needed | MCP tools | Human-facing host in this configuration |
-| UI-less AI | System event under an enabled policy | AI agent | Direct application tools | No |
+| UI-less AI (A5) | System event under an enabled policy | AI agent | Direct application tools | No |
+| UI-less AI + MCP (A6) | Durable event under the same enabled policy | AI agent | Local stdio MCP tools | No |
 
 These configurations are experimental treatments, not mutually exclusive categories of software technology. MCP is a protocol, whereas CLI, GUI and conversational interfaces describe forms of interaction. Autonomy and the presence of a user interface are separate architectural properties.
 
@@ -103,21 +103,21 @@ These configurations are experimental treatments, not mutually exclusive categor
 
 The CLI represents explicit, human-directed execution of application operations. The user selects a command and supplies the required parameters.
 
-The planned CLI will provide access to all 21 shared functional capabilities, documented arguments, meaningful error messages, non-interactive invocation and a machine-readable JSON output option.
+The CLI provides all 21 shared functional capabilities, argument help, explicit errors, non-interactive invocation and optional JSON output. See [CLI usage](docs/CLI.md).
 
 ### 2. Graphical user interface (GUI)
 
 The GUI represents human-directed interaction through visual controls, forms and lists. The user selects operations and provides structured input through graphical elements.
 
-The planned GUI will expose notes, tasks, search, filters, status and priority controls, linked-task navigation, validation feedback and confirmation before destructive actions.
+The Tkinter GUI exposes notes, tasks, search, filters, status and priority controls, linked-task navigation, validation feedback and confirmation before deletion. See [GUI usage](docs/GUI.md).
 
-Neither CLI nor GUI will require an LLM.
+Neither CLI nor GUI requires an LLM.
 
 ### 3. Chatbot
 
 The experimental Chatbot is a reactive conversational interface. A human expresses an intent in natural language. An LLM interprets the request and uses direct application tools to carry out the corresponding operations.
 
-The Chatbot will report actual operation results and request clarification when a materially ambiguous request would affect stored data. In this reference configuration, it will not use MCP.
+The Chatbot reports service results and supports clarification when a materially ambiguous request would affect stored data. Reads execute immediately; mutations require explicit human review. It uses direct tools. See [Chatbot usage](docs/CHATBOT.md).
 
 ### 4. MCP-based AI
 
@@ -133,13 +133,17 @@ UI-less AI is a working project term for an event-driven AI agent that performs 
 
 In the reference configuration, the creation of a note produces a durable event. An enabled agent processes the event, interprets the note, and creates supported linked tasks within an explicit policy.
 
-The reference agent will use the same direct application tools as the Chatbot. This isolates the change in initiation mechanism from a simultaneous change in the integration protocol.
+The reference A5 agent uses the same direct tools as the Chatbot. Comparing A3 and A5 retains the integration route, while initiation, authorization and interaction differ. See [A5 usage](docs/AGENT.md).
 
 A UI-less agent may be configured or monitored through an interface; the absence of a required interactive session during execution does not mean the entire application must lack a UI.
 
+### 6. UI-less AI + MCP (A6)
+
+A6 processes the same durable events under the restricted A5 policy. Every model-driven domain read and write crosses a real local MCP connection; the dedicated server owns the event transaction and enforces authorization. Lost replies are reconciled against durable state only after the previous server is closed or fenced. There is no direct fallback. See [A6 operator instructions](docs/MCP.md#a6-event-driven-ui-less-ai-with-mcp) and the [Stage 9B record](docs/STAGE_9B_UILESS_MCP_AGENT.md).
+
 ## Architecture
 
-All five configurations will share the same domain implementation, validation rules and persistent data model.
+All six configurations share the same domain implementation, validation rules and persistent data model.
 
 The following diagram is a conceptual architecture derived from the requirements. It does not prescribe a finalized class structure or package layout.
 
@@ -154,6 +158,10 @@ flowchart TD
     EVENT[Durable note-created event] --> AGENT[UI-less AI agent]
     POLICY[Explicit policy] --> AGENT
     AGENT --> DT
+    EVENT --> A6[UI-less MCP agent]
+    POLICY --> A6
+    A6 --> AMCP[Autonomous MCP server]
+    AMCP --> API
     CLI --> API[Common application API]
     GUI --> API
     DT --> API
@@ -163,7 +171,7 @@ flowchart TD
     CORE --> EVENT
 ```
 
-The planned architecture follows these principles:
+The implementation follows these principles:
 
 - Domain rules are implemented once in the common core.
 - Interaction adapters translate requests into common application operations.
@@ -306,7 +314,7 @@ The experiments will use:
 - Independently defined expected outcomes and checks of actual persisted state.
 - State restoration between trials and normalization of generated IDs and timestamps when those values are not under test.
 
-The Chatbot and MCP-based configurations provide a comparison of direct tool integration and MCP integration under user initiation. The Chatbot and UI-less configurations provide a comparison of interactive and event-driven initiation using direct tools. These comparisons do not constitute a full factorial experimental design; conclusions must account for differences in policies, workflow scope and initiation conditions.
+The Chatbot and MCP-based configurations provide a comparison of direct tool integration and MCP integration under user initiation. The Chatbot and UI-less configurations provide a comparison of interactive and event-driven initiation using direct tools. Planned A6 adds direct/MCP integration under event-driven initiation, forming a 2 x 2 AI initiation/integration layout. Authorization and interaction also vary between reactive and event-driven configurations. The six configurations do not constitute a full factorial design over all factors; conclusions must account for differences in policies, workflow scope and initiation conditions.
 
 ### Initial scenarios
 
@@ -351,9 +359,9 @@ No performance measurements, success rates or autonomy values are claimed at thi
 
 ## Technology stack
 
-The following stack is proposed in the SRS; exact versions and implementation choices remain subject to review.
+The implementation uses the following stack. Exact versions are recorded for each verification run and must be frozen separately for research trials.
 
-| Component | Proposed technology |
+| Component | Technology |
 |---|---|
 | Reference operating environment | Linux |
 | Programming language | Python 3.11+ |
@@ -376,8 +384,13 @@ The model checkpoint, inference configuration and dependency versions will be re
 | Document | Purpose | Status |
 |---|---|---|
 | [README.md](README.md) | Project overview and research context | Available |
-| [SRS.md](docs/SRS.md) | Software Requirements Specification | v0.1, initial draft |
-| [TEST_SPEC.md](docs/TEST_SPEC.md) | Software Test Specification and requirement traceability | v0.1, initial draft |
+| [SRS.md](docs/SRS.md) | Authoritative requirements | v0.2, approved A6 extension |
+| [TEST_SPEC.md](docs/TEST_SPEC.md) | Planned acceptance and executed evidence index | v0.2; research trials pending |
+| [plan.md](docs/plan.md) | Stages and review gates | Implementation through 9B; 10/11 pending |
+| [AGENTS.md](AGENTS.md) | TDD, persistent logging and repository rules | Mandatory |
+| [CLI.md](docs/CLI.md), [GUI.md](docs/GUI.md), [CHATBOT.md](docs/CHATBOT.md) | A1–A3 operator guides | Implemented |
+| [MCP.md](docs/MCP.md), [AGENT.md](docs/AGENT.md) | A4/A6 and A5 operator guides | Implemented |
+| [STAGE_9B_UILESS_MCP_AGENT.md](docs/STAGE_9B_UILESS_MCP_AGENT.md) | A6 assignment and implementation evidence | Local deterministic evidence |
 
 The SRS is the source of truth for requirements. The test specification defines planned verification cases; it does not silently extend or replace the SRS.
 
@@ -387,13 +400,16 @@ A separate SDD is not currently required to start implementation. A dedicated ex
 
 ```text
 NotesAndTasks/
+├── AGENTS.md
 ├── README.md
-└── docs/
-    ├── SRS.md
-    └── TEST_SPEC.md
+├── pyproject.toml
+├── src/notesandtasks/    # shared core and six adapters
+├── tests/               # deterministic synthetic acceptance tests
+├── docs/                # requirements, plan and operator guides
+└── logs/                # ignored local development/test evidence
 ```
 
-Source modules, test directories, dependency configuration, benchmark scripts and results will be added during implementation. Their precise layout is not yet finalized.
+Benchmark instrumentation and an approved experimental protocol remain Stage 11 work. The existing technical report predates A6; its LaTeX/PDF is preserved as a historical five-configuration report rather than updated research evidence.
 
 ## Development and testing
 
@@ -405,9 +421,9 @@ The project follows a documentation-first, specification-driven and test-driven 
 4. Refactor while keeping the regression suite passing (Refactor).
 5. Add boundary, negative and integration cases.
 
-Testing will cover the common core, SQLite persistence, interaction contracts, autonomous policy enforcement, recovery after interruption and experimental instrumentation.
+Tests cover the core, SQLite persistence, interaction contracts, autonomous policy and recovery after interruption. Research measurement instrumentation remains Stage 11 work.
 
-The default deterministic test suite will use temporary databases, fixed clocks and scripted LLM responses. Live LLM trials will be evaluated separately. A passing mock-provider test does not establish live model accuracy.
+The deterministic suite uses temporary databases, controlled clocks and scripted providers, including actual MCP subprocesses. Live LLM trials remain separate. A passing mock-provider test does not establish live model accuracy.
 
 For mutation tests, an independent state oracle will inspect expected and forbidden changes rather than rely solely on the application's own reports. Failed operations must preserve domain state, apart from permitted audit or failure-event records.
 
@@ -415,43 +431,76 @@ The initial implementation will be accepted only when applicable mandatory deter
 
 ### Getting started
 
-Authorized repository users can clone the documentation using:
+From an authorized clone, create an environment and install the required extras:
 
 ```bash
 git clone https://github.com/konst1970/NotesAndTasks.git
 cd NotesAndTasks
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[test,mcp]'
 ```
 
-Read the SRS and test specification before beginning implementation. The repository does not yet contain a runnable application, installable Python package or executable test suite. Installation, launch and test commands will be documented once implemented.
+For A1/A2/A3/A5 alone, `python -m pip install -e .` suffices; add `[test]` for pytest. A4 and enabled A6 require `[mcp]`. Tkinter and a display are separate operating-system prerequisites for the GUI. AI variants use an already-running loopback Ollama service and an installed local tool-capable model; the application downloads no models. Substitute its exact name for `MODEL_NAME` below.
+
+Use an explicit database whose parent directory exists. These examples share a disposable directory; create a note before running either event agent:
+
+```bash
+demo_dir=$(mktemp -d -t notesandtasks-demo-XXXXXX)
+demo_db="$demo_dir/demo.sqlite3"
+python -m notesandtasks --db "$demo_db" --timezone Europe/Kyiv --json \
+  note create --title 'Demo' --content 'Submit the article.'
+# A1: command, no LLM
+python -m notesandtasks --db "$demo_db" --timezone Europe/Kyiv --json note list
+# A2: graphical window, no LLM
+python -m notesandtasks.gui --db "$demo_db" --timezone Europe/Kyiv
+# A3: interactive direct-tool conversation
+python -m notesandtasks.chatbot --db "$demo_db" --timezone Europe/Kyiv --model MODEL_NAME
+# A4: interactive MCP conversation; the host starts its stdio server
+python -m notesandtasks.mcp_host --db "$demo_db" --timezone Europe/Kyiv --model MODEL_NAME
+# A5: explicitly enabled, one event pass using direct tools
+python -m notesandtasks.agent --db "$demo_db" --timezone Europe/Kyiv \
+  --enable --dry-run --model MODEL_NAME --json
+# A6: explicitly enabled, one event pass using real stdio MCP
+python -m notesandtasks.mcp_agent --db "$demo_db" --timezone Europe/Kyiv \
+  --enable --dry-run --model MODEL_NAME --json
+```
+
+A3/A4 display `You>` in their own terminal; enter requests there. They require approval of proposed mutations. A5/A6 read no interactive input and exit after one pass. Omitting `--enable` returns `DISABLED` without opening storage or starting inference/MCP. The two agent examples preview only; remove `--dry-run` to allow supported linked-task creation. Use separate restored fixtures for comparisons; see the [disposable A6 walkthrough](docs/MCP.md#disposable-a6-walkthrough).
+
+Run deterministic checks in the installed test/MCP environment:
+
+```bash
+python -m pytest -q
+```
+
+GUI acceptance needs Tkinter and a real or virtual display. Without them GUI tests explicitly skip; skips do not prove GUI acceptance. Stage 9B verification used a real Xvfb server. The [execution index](docs/TEST_SPEC.md#12-executed-stage-9b-verification) identifies actual counts, logs and limitations. Development and test logs are retained locally under `logs/`, excluded from Git.
 
 ## Project roadmap
 
-| Phase | Deliverable | Status |
+| Implementation stage | Deliverable | Status |
 |---|---|---|
-| 1 | Requirements specification | Initial draft available |
-| 2 | Test specification and traceability | Initial draft available |
-| 3 | Notes and tasks domain core | Planned |
-| 4 | SQLite persistence and relationship verification | Planned |
-| 5 | CLI and GUI adapters | Planned |
-| 6 | Chatbot and MCP integration | Planned |
-| 7 | Event-driven UI-less AI agent | Planned |
-| 8 | Cross-configuration verification | Planned |
-| 9 | Experimental protocol and benchmark execution | Planned |
-| 10 | Research analysis and publication materials | Planned |
+| 1–4 | Setup, shared notes/tasks, SQLite and relationships | Implemented |
+| 5–6 | CLI and GUI | Implemented |
+| 7–8 | Direct Chatbot and human-initiated MCP | Implemented |
+| 9 | Direct event-driven agent A5 | Implemented |
+| 9B | Event-driven MCP agent A6 | Implemented; local verification record linked above |
+| 10 | Cross-configuration acceptance audit and remaining guarantees | Awaiting owner authorization |
+| 11 | Harness, approved protocol, formal trials and analysis | Pending; no formal data collected in 9B |
 
 ## Scope and open decisions
 
 The first release is intended for a single local user. Multi-user collaboration, authentication services, cloud synchronization, rich-text editing, attachments, calendar integration and external notifications are outside the defined scope.
 
-Open decisions include the exact LLM checkpoint, inference parameters, retry limits, command syntax, tool schemas, physical database schema, participant protocol, number of experimental trials and performance thresholds. Test conventions listed in TEST_SPEC.md remain subject to review.
+Implemented command/tool contracts, persistent retry bounds and storage conventions are described in the operator guides and development log. Research decisions remain open: exact LLM checkpoint and settings, participant protocol, trial counts, semantic evaluation and any performance thresholds. Additional changes to requirements or test conventions require approval.
 
 Implementation decisions and changes to requirements should be traceable to the corresponding documentation. Repository changes must be explicitly authorized by the project owner.
 
 ## License and research status
 
-MIT is the proposed license in SRS v0.1. No license file has been committed yet, and the project is not represented as currently released under the MIT license.
+MIT remains a proposed license in the SRS; this documentation does not adopt a license or authorize a release.
 
-The repository is currently private. Publication of the source code, experimental datasets and research results remains a separate author decision.
+Publication of source code, experimental datasets and research results remains a separate owner decision. Local development evidence is not automatically published with the source.
 
 **Research project:** NotesAndTasks
 

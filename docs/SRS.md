@@ -4,9 +4,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.1 |
-| Date | 2026-12-03 |
-| Status | Initial draft for review |
+| Version | 0.2 |
+| Date | 2026-12-04 |
+| Status | A6 requirements baseline; local deterministic implementation evidence available |
 | Project | NotesAndTasks |
 | Repository | https://github.com/konst1970/NotesAndTasks |
 
@@ -16,7 +16,7 @@
 
 NotesAndTasks is a compact, local-first application combining a personal notebook and a task manager. It serves as an experimental platform for investigating architectural models of human and AI interaction with software systems.
 
-The application shall provide a common set of domain operations through five controlled interaction configurations: command-line interface (CLI), graphical user interface (GUI), conversational interface (Chatbot), MCP-based interaction, and event-driven UI-less AI.
+The application shall provide a common set of domain operations through six controlled interaction configurations: CLI (A1), GUI (A2), reactive Chatbot with direct tools (A3), reactive MCP-based AI (A4), event-driven UI-less AI with direct tools (A5), and event-driven UI-less AI with MCP (A6).
 
 The research concerns interaction architecture rather than the complexity of the application itself.
 
@@ -41,7 +41,7 @@ The first release targets a single local user. Multi-user collaboration, authent
 | Policy | Explicit constraints and permissions governing autonomous actions. |
 | Scenario | Initial state, input or trigger, expected outcome and evaluation rules. |
 
-These five configurations are experimental treatments, not mutually exclusive categories of technology. MCP is a protocol rather than a user interface; UI-less execution and autonomy are distinct properties.
+These six configurations are experimental treatments, not mutually exclusive categories of technology. MCP is a protocol rather than a user interface; UI-less execution and autonomy are distinct properties.
 
 The keywords SHALL and SHOULD indicate mandatory and desirable requirements, respectively.
 
@@ -56,7 +56,7 @@ The keywords SHALL and SHOULD indicate mandatory and desirable requirements, res
 
 ### 2.2 System boundary
 
-All five configurations shall access the same application services and persistence layer. Domain validation and business rules shall reside in the common core rather than in individual adapters. An LLM shall not be required to operate the core, CLI or GUI.
+All six configurations shall access the same application services and persistence layer. Domain validation and business rules shall reside in the common core rather than in individual adapters. An LLM shall not be required to operate the core, CLI or GUI.
 
 ### 2.3 Operating environment
 
@@ -111,8 +111,9 @@ The reference environment is a local Linux workstation. Python 3.11 or later, SQ
 | IR-05 | The UI-less AI configuration shall execute without an interactive user session, react to note-created events and invoke the common application services within an explicitly enabled policy. |
 | IR-06 | All configurations shall make FR-01 through FR-21 available through their respective service or tool boundaries. Autonomous actions shall additionally obey the agent policy. |
 | IR-07 | AI configurations shall support extraction of explicit actionable items from a note and creation of linked tasks through the common core. They shall not invent missing deadlines or priorities; unspecified fields shall use documented defaults. Ambiguities shall be reported or skipped rather than silently guessed. |
-| IR-08 | Chatbot and MCP-based configurations shall request clarification for materially ambiguous user requests before executing affected mutations. |
+| IR-08 | Reactive Chatbot (A3) and reactive MCP-based AI (A4) shall request clarification for materially ambiguous user requests before executing affected mutations. |
 | IR-09 | AI configurations shall report failures and shall not claim an operation succeeded unless the application service confirms success. |
+| IR-10 | A6 shall process durable note-created events without an interactive session, using real local stdio MCP for every model-driven domain read and write. It shall use the same provider, domain contracts, source-evidence rules, policy and authorized outcome semantics as A5, with no direct domain-call fallback. |
 
 For human-operated CLI and GUI, extracting tasks from a note is a workflow performed by the human using the same primitive operations. It is not a requirement to embed an LLM in either interface.
 
@@ -128,8 +129,9 @@ For human-operated CLI and GUI, extracting tasks from a note is a workflow perfo
 | AR-06 | The agent shall record event identifier, policy decision, proposed operations, execution results and final processing status. |
 | AR-07 | Invalid model responses, missing source notes and unavailable LLM services shall result in a recorded failure or skipped event without unauthorized mutations. |
 | AR-08 | The agent shall support a non-mutating dry-run mode and a bounded number of execution attempts per event. |
+| AR-09 | A6 shall durably claim an event before a server-owned event transaction, bind authorization to the event and attempt session, and enforce policy and source evidence on the server. Task effects, successful audit evidence and event completion shall commit atomically, with read-after-write visibility. Provisional calls shall not be reported as committed. Lost or invalid tool/completion replies shall not trigger automatic call replay; reconciliation shall inspect authoritative durable state only after the prior session is terminated or fenced, otherwise report an unknown outcome. |
 
-The reference UI-less agent shall use the same direct application tools as the Chatbot configuration, so the initiation mechanism can be compared without simultaneously changing the integration protocol.
+AR-01 through AR-08 apply to both A5 and A6 against common event state and per-event attempt budgets. A5 shall retain the direct tools used by A3; A6 shall use MCP. Both agents shall remain disabled by default; disabled invocation shall perform no provider call, MCP subprocess start or database opening. Both shall retain one-pass processing and compatible per-database worker exclusion. For A6, EOF, cancellation, bounded session expiry or process death shall roll back uncommitted effects and release transactions and worker exclusion. Dry-run shall preserve notes/tasks, durable event status and the live attempt budget while permitting audit/preview metadata, and shall allow later live processing of the same event.
 
 ## 4. Data Requirements
 
@@ -180,6 +182,7 @@ The reference UI-less agent shall use the same direct application tools as the C
 - EI-05: The LLM integration shall use a replaceable provider boundary, with a local Ollama provider for the reference implementation.
 - EI-06: The event-driven agent shall operate from persistent event state without a GUI or conversational session.
 - EI-07: User-controlled text, including note content, shall be treated as data rather than privileged agent instructions.
+- EI-08: A6 event-control operations shall be trusted protocol operations outside the LLM tool inventory. Stale, foreign, missing or expired event/attempt sessions shall not authorize domain mutations. Autonomous sessions shall offer no unrestricted mutation path. A6 audit and protocol metadata shall use configuration AGENT_MCP with event, attempt and correlation identifiers and distinguish provisional, committed and rolled-back outcomes without default raw-content logging. Core, CLI, GUI and A5 shall remain installable and usable without MCP dependencies.
 
 ## 6. Non-functional Requirements
 
@@ -206,7 +209,8 @@ The reference UI-less agent shall use the same direct application tools as the C
 | GUI | Human interaction | Human | Direct API |
 | Chatbot | Human natural-language request | LLM, with clarification if needed | Direct tools |
 | MCP-based AI | Human natural-language request | LLM, with clarification if needed | MCP tools |
-| UI-less AI | System event under enabled policy | Agent | Direct tools |
+| UI-less AI (A5) | System event under enabled policy | Agent | Direct tools |
+| UI-less AI + MCP (A6) | System event under the same enabled policy | Agent | Local stdio MCP tools |
 
 ER-01: All configurations shall use the same domain implementation and equivalent fixtures.
 
@@ -251,7 +255,7 @@ ER-06: Raw measurements, trial identifiers, failure categories and missing metri
 
 ER-07: A decision-level autonomy measure may be computed as K_a = N_a / (N_a + N_h), where N_a and N_h are agent and human decisions classified against the same predefined inventory. It is undefined when the denominator is zero. The inventory and counting rules shall be specified in EXPERIMENT.md before data collection.
 
-ER-08: Research conclusions shall distinguish interface effects, integration protocol effects and initiation/autonomy effects. The five treatments do not constitute a full factorial design.
+ER-08: Research conclusions shall distinguish interface effects, integration protocol effects and initiation/autonomy effects. A3/A4 and A5/A6 compare direct/MCP integration within the respective reactive or event-driven authorization arrangement. Together these AI configurations cover a 2 x 2 initiation/integration layout, but A3/A5 and A4/A6 also differ in authorization and interaction; the six configurations do not form a full factorial design over all factors or isolate causal initiation effects without further controls.
 
 ## 8. Verification and Acceptance
 
@@ -259,8 +263,8 @@ ER-08: Research conclusions shall distinguish interface effects, integration pro
 |---|---|
 | FR-01–FR-21, DR-01–DR-08 | Core unit and persistence integration tests |
 | IR-01–IR-02 | CLI and GUI adapter acceptance tests |
-| IR-03–IR-09, EI-01–EI-07 | Interface contract and integration tests, including mock LLM and reference LLM trials |
-| AR-01–AR-08 | Event replay, interruption, permission and dry-run tests |
+| IR-03–IR-10, EI-01–EI-08 | Interface contract and integration tests, including mock LLM and reference LLM trials |
+| AR-01–AR-09 | Event replay, interruption, permission and dry-run tests |
 | NFR-01–NFR-10 | Cross-configuration state comparison, inspection and measurement |
 | ER-01–ER-08 | Reproducible benchmark execution and independent outcome verification |
 
@@ -276,7 +280,7 @@ The following are proposed baseline decisions for version 0.1 and remain subject
 - One optional source note per task rather than many-to-many relationships.
 - Permanent deletion with preservation of linked tasks; reversible note archiving.
 - Date-only deadlines, three priority levels and four task statuses.
-- Reactive Chatbot with direct tools; reactive MCP-based AI with an MCP server; autonomous agent with direct tools.
+- Reactive Chatbot with direct tools (A3); reactive MCP-based AI (A4); autonomous agents with direct tools (A5) and local stdio MCP (A6), retaining the same restricted policy.
 - A note-created event as the initial autonomous trigger, with restricted creation-only mutation policy.
 - Exact LLM checkpoint, inference settings, sample sizes, human participant protocol, retry limits and performance thresholds remain to be selected in subsequent design and experiment specifications.
 - MIT is the proposed license; publication and repository visibility remain separate author decisions.
@@ -295,3 +299,22 @@ The following are proposed baseline decisions for version 0.1 and remain subject
 | Version | Date | Description |
 |---|---|---|
 | 0.1 | 2026-12-03 | Initial requirements for the shared notes/tasks core, five interaction configurations and research evaluation. |
+| 0.2 | 2026-12-04 | Add A6 requirements IR-10, AR-09 and EI-08; extend shared autonomous guarantees and qualify the AI 2 x 2 research comparison. A6 implementation and formal trials remain pending. |
+
+## 12. Implementation evidence note — 5 December 2026
+
+The requirements and revision history above remain the v0.2 baseline. The
+pending implementation statement in the 4 December revision row is historical.
+Stage 9B now implements A6 in the local working tree based on
+`26846cba314811c96cd69b8dacbbd87351cecfed`; it is not a new committed release.
+The [Stage 9B record](STAGE_9B_UILESS_MCP_AGENT.md#9-implementation-and-verification-record)
+and [executed test index](TEST_SPEC.md#12-executed-stage-9b-verification)
+identify deterministic evidence for IR-10, AR-09, EI-08 and applicable existing
+requirements. [MCP.md](MCP.md#a6-event-driven-ui-less-ai-with-mcp) documents the
+actual operator contract and limitations.
+
+This status note changes no requirement or acceptance criterion. Stage 10 must
+still audit complete cross-configuration acceptance. Stage 11 must establish
+the approved protocol, measurement harness and formal trials; no live-model
+accuracy, usability, performance or experimental-reproducibility result is
+claimed by Stage 9B software tests.

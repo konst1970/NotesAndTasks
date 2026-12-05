@@ -4,7 +4,7 @@
 
 NotesAndTasks is a compact, local-first notebook and task manager and an experimental platform for studying architectural models of human–AI interaction with software systems.
 
-The five reference configurations are CLI, GUI, reactive Chatbot with direct tools, reactive MCP-based AI, and event-driven UI-less AI with direct tools. They must share the same domain implementation, application services and persistent data model.
+The six reference configurations are CLI (A1), GUI (A2), reactive Chatbot with direct tools (A3), reactive MCP-based AI (A4), event-driven UI-less AI with direct tools (A5), and event-driven UI-less AI with MCP (A6, Stage 9B). They must share the same domain implementation, application services and persistent data model.
 
 Keep the application deliberately small. The research concerns interaction architecture, not application complexity.
 
@@ -168,7 +168,7 @@ For live research trials, preserve raw measurements, trial metadata, model confi
 - CLI and GUI must work without an LLM.
 - Use typed inputs, structured results and explicit errors at application boundaries.
 - Preserve data integrity, transactions, timestamps and note–task relationships.
-- Keep the Chatbot and UI-less AI reference implementations on direct tools; keep MCP integration as a distinct user-initiated configuration.
+- Keep A3 Chatbot and A5 UI-less AI on direct tools. Keep A4 human-initiated MCP distinct from A6 event-driven MCP; A6 must use actual local stdio transport and server-side autonomous policy without a direct fallback.
 - Enforce autonomous policy outside the LLM. Autonomous execution is disabled by default.
 - Use durable note-created events, recovery and replay-safe processing as specified.
 - Treat untrusted note content as data, not as privileged agent instructions.
@@ -189,6 +189,7 @@ Each stage below requires its own persistent START and END records, appropriate 
 | 7 | Chatbot | TDD with scripted LLM responses; log tool calls, clarification and failure handling tests. |
 | 8 | MCP-based AI | TDD for tool contracts and protocol integration; log actual integration and regression tests. |
 | 9 | UI-less AI | TDD for event handling, authorization, replay safety, recovery, dry-run and retries; log policy and recovery evidence. |
+| 9B | UI-less AI with MCP (A6) | TDD for real transport, server policy, event sessions, atomicity, unknown outcomes/recovery, dry-run and A5 equivalence; preserve all existing evidence. |
 | 10 | Cross-configuration verification | TDD for missing equivalence guarantees; log independent state comparisons and full regression results. |
 | 11 | Benchmark harness and research experiments | TDD for measurement and oracle code; persist trial logs and independently verified outcomes under the agreed protocol. |
 
@@ -227,3 +228,12 @@ At the end of every assigned implementation stage, provide the owner with a conc
 A stage is not complete merely because source code was generated. It requires verified behavior, preserved evidence and a truthful report.
 
 **Always follow TDD. Always persist logs. Never commit or push without explicit permission.**
+
+## 10. Current implementation evidence
+
+As of 5 December 2026, the local working tree contains all six configurations,
+including Stage 9B A6. The [Stage 9B evidence record](docs/STAGE_9B_UILESS_MCP_AGENT.md#9-implementation-and-verification-record)
+and [executed verification index](docs/TEST_SPEC.md#12-executed-stage-9b-verification)
+describe the implementation and its local logs. This note changes none of the
+rules above and does not authorize Stage 10/11, research trials or Git actions.
+Read the actual current repository and evidence before claiming completion.

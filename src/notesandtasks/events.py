@@ -18,7 +18,8 @@ class EventState:
 
 
 class EventStore(SQLiteService):
-    def __init__(self, database, **options):
+    def __init__(self, database, *, configuration="AGENT", **options):
+        self.configuration = configuration
         super().__init__(database, **options)
         with self.transaction():
             self._connection.execute(
@@ -63,6 +64,6 @@ class EventStore(SQLiteService):
     def record(self, state, operation, policy_decision, outcome, *, proposed_fields=(),
                entity_ids=(), error_code=None, status="RUNNING"):
         self._connection.execute("INSERT INTO agent_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (str(uuid4()),self._now().isoformat(),"AGENT",state.id,state.correlation_id,
+            (str(uuid4()),self._now().isoformat(),self.configuration,state.id,state.correlation_id,
              operation,policy_decision,outcome,json.dumps(sorted(proposed_fields)),
              json.dumps(sorted(entity_ids)),error_code,status))

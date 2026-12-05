@@ -60,7 +60,7 @@ def normalized_state(state, fixture_ids):
                     assert datetime.fromisoformat(record[index]).utcoffset().total_seconds() == 0
                     record[index] = "<UTC-timestamp>"
             records.append(tuple(record))
-        normalized[entity] = sorted(records, key=lambda row: row[0])
+        normalized[entity] = sorted(records, key=lambda row: (row[0], json.dumps(row[1:], ensure_ascii=False)))
     return normalized
 
 
